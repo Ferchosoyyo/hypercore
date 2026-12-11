@@ -381,10 +381,13 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               title={oppChamp ? `Ver a ${oppChamp.name}` : 'Esperando campeón rival'}
               aria-label={oppChamp ? `Ver a ${oppChamp.name}` : 'Esperando campeón rival'}
             >
-              <img
-                src={oppChamp ? oppChamp.image : assetUrl('/cards/dorsos/campeones.webp')}
-                alt=""
-              />
+              <span className="hero-medallion-art">
+                <img
+                  src={oppChamp ? oppChamp.image : assetUrl('/cards/dorsos/campeones.webp')}
+                  className={!oppChamp ? 'is-cardback' : undefined}
+                  alt=""
+                />
+              </span>
               <span className="hero-score-orb opp">{oppBreakdown.finalScore}</span>
             </div>
             <div className="hero-nameplate">
@@ -475,7 +478,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                       : `${CORE_LABELS[tc.coreType]} (${CORE_COLOR_NAMES[tc.actingAs]})`
                   }
                 >
-                  <div className="card-frame interactive">
+                  <div className="card-frame is-core interactive">
                     <img src={CORE_IMAGES[tc.coreType]} alt={CORE_COLOR_NAMES[tc.actingAs]} />
                     {tc.coreType === 'multicore' && (
                       <span className="card-tag-overlay">{CORE_SHORT_TAGS[tc.actingAs]}</span>
@@ -539,7 +542,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 onClick={() => onInspect({ kind: 'core', coreType: tc.coreType })}
                 title={`${CORE_LABELS[tc.coreType]} en mesa como ${CORE_COLOR_NAMES[tc.actingAs]}`}
               >
-                <div className="card-frame interactive">
+                <div className="card-frame is-core interactive">
                   <img src={CORE_IMAGES[tc.coreType]} alt={CORE_COLOR_NAMES[tc.actingAs]} />
                   {tc.coreType === 'multicore' && (
                     <span className="card-tag-overlay">{CORE_SHORT_TAGS[tc.actingAs]}</span>
@@ -668,10 +671,13 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 title={myChamp ? `Inspeccionar a ${myChamp.name}` : 'Selecciona a tu campeón'}
                 aria-label={myChamp ? `Inspeccionar a ${myChamp.name}` : 'Selecciona a tu campeón'}
               >
-                <img
-                  src={myChamp ? myChamp.image : assetUrl('/cards/dorsos/campeones.webp')}
-                  alt=""
-                />
+                <span className="hero-medallion-art">
+                  <img
+                    src={myChamp ? myChamp.image : assetUrl('/cards/dorsos/campeones.webp')}
+                    className={!myChamp ? 'is-cardback' : undefined}
+                    alt=""
+                  />
+                </span>
                 <span className="hero-score-orb me">{myBreakdown.finalScore}</span>
               </div>
               <div className="hero-nameplate">
@@ -705,7 +711,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               <>
                 <strong style={{ color: 'var(--gold-bright)', fontSize: '0.96rem' }}>
                   <Swords size={16} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} aria-hidden="true" />
-                  Toca uno de tus medallones iluminados (o elige aquí) para el Combate #{state.roundNumber}:
+                  Toca uno de tus campeones iluminados (o elige aquí) para el Combate #{state.roundNumber}:
                 </strong>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem', marginTop: '0.45rem' }}>
                   {myEligibleFighters.map((slot) => {
@@ -776,7 +782,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 return (
                   <div key={card.uid} className="hand-card-slot">
                     <div
-                      className={`card-frame interactive ${isMarked ? 'selected' : ''}`}
+                      className={`card-frame interactive ${card.kind === 'core' ? 'is-core' : ''} ${isMarked ? 'selected' : ''}`}
                       onClick={() => !me.mulliganDone && toggleMulliganCard(card.uid)}
                     >
                       <img src={img} alt={label} />
@@ -887,7 +893,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 return (
                   <div key={card.uid} className="hand-card-slot">
                     <div
-                      className="card-frame interactive"
+                      className={`card-frame interactive ${card.kind === 'core' ? 'is-core' : ''}`}
                       onClick={() => {
                         if (isMyCombatTurn && abilityCheck.ok) {
                           handlePlayHandCard(card);
@@ -1001,7 +1007,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 <button
                   key={`${card.uid}_${idx}`}
                   type="button"
-                  className="card-frame interactive"
+                  className={`card-frame interactive ${card.kind === 'core' ? 'is-core' : ''}`}
                   style={{ padding: 0, textAlign: 'left' }}
                   onClick={() => {
                     if (card.kind === 'core') onInspect({ kind: 'core', coreType: card.coreType });

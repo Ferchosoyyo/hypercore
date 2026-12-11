@@ -473,9 +473,9 @@ dialog::backdrop {
 /* Card Component System with Container Queries */
 .card-frame {
   position: relative;
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 480 / 662;
   border-radius: var(--radius-sm);
-  background: hsl(28 14% 9%);
+  background: hsl(28 14% 8%);
   border: 1.5px solid var(--bronze-trim);
   box-shadow: var(--shadow-card);
   overflow: hidden;
@@ -486,11 +486,15 @@ dialog::backdrop {
     box-shadow 160ms ease-out;
 }
 
+.card-frame.is-core {
+  aspect-ratio: 420 / 516;
+}
+
 .card-frame img {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
   overflow: hidden;
   font-size: 0.58rem;
   color: var(--text-ash);
@@ -1030,13 +1034,13 @@ progress {
 }
 
 /* =========================================================
-   INTRO SPLASH ANIMATION (Code Recreation of Animacion de intro.mp4)
+   INTRO SPLASH ANIMATION (60fps Canvas Recreation of Animacion de intro.mp4)
    ========================================================= */
 .intro-splash-overlay {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: #0b0b0b;
+  background: #0c0c0c;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1048,224 +1052,18 @@ progress {
   pointer-events: none;
 }
 
-.intro-stage {
-  position: relative;
-  inline-size: min(86vw, 24rem);
-  aspect-ratio: 649 / 356;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.intro-cube-svg {
-  position: absolute;
-  inline-size: clamp(10.5rem, 40vw, 13.5rem);
-  block-size: auto;
-  opacity: 0;
-  @media (prefers-reduced-motion: no-preference) {
-    opacity: 1;
-    animation: intro-cube-lifecycle 5.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-}
-
-.intro-back-spokes {
-  @media (prefers-reduced-motion: no-preference) {
-    animation: intro-spokes-fade 5.1s ease-in-out forwards;
-  }
-}
-
-.intro-upper-arch {
-  stroke-dasharray: 380;
-  stroke-dashoffset: 380;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: intro-draw-arch 5.1s cubic-bezier(0.32, 0, 0.24, 1) forwards;
-  }
-}
-
-.intro-lower-hex {
-  stroke-dasharray: 240;
-  stroke-dashoffset: 240;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: intro-draw-lower 5.1s cubic-bezier(0.32, 0, 0.24, 1) forwards;
-  }
-}
-
-.intro-vertex-cuts {
-  opacity: 0;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: intro-cuts-appear 5.1s ease-out forwards;
-  }
-}
-
-.intro-wordmark-wrap {
-  position: relative;
-  inline-size: 100%;
-  block-size: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.intro-logo-top,
-.intro-logo-bottom {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-}
-
-.intro-logo-top {
-  clip-path: inset(0 0 51% 0);
-  @media (prefers-reduced-motion: no-preference) {
-    opacity: 0;
-    animation: intro-hyper-top 5.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-}
-
-.intro-logo-bottom {
-  clip-path: inset(49% 0 0 0);
-  @media (prefers-reduced-motion: no-preference) {
-    opacity: 0;
-    animation: intro-core-bottom 5.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-}
-
-.intro-core-bars {
-  position: absolute;
-  bottom: 4%;
-  left: 9%;
-  right: 9%;
-  height: 43%;
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr 1fr;
-  align-items: center;
-  justify-items: center;
-  opacity: 0;
-  pointer-events: none;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: intro-bars-flash 5.1s ease-in-out forwards;
-  }
-}
-
-.intro-core-bars .bar-c {
-  inline-size: 62%;
-  block-size: 88%;
-  border: 9px solid #fff;
-  border-right-color: transparent;
-  border-radius: 50% 0 0 50%;
-}
-
-.intro-core-bars .bar-v {
-  inline-size: 13px;
-  block-size: 86%;
-  background: #fff;
-  border-radius: 2px;
+.intro-splash-canvas {
+  display: block;
+  inline-size: min(100vw, 60rem);
+  block-size: min(100dvh, 34rem);
 }
 
 .intro-skip-btn {
   position: fixed;
   bottom: max(1rem, env(safe-area-inset-bottom, 0px));
   right: max(1rem, env(safe-area-inset-right, 0px));
-  color: hsl(0 0% 72%);
+  color: hsl(0 0% 74%);
   border-color: hsl(0 0% 24%);
-}
-
-@keyframes intro-cube-lifecycle {
-  0% {
-    opacity: 0;
-    transform: scale(0.06);
-  }
-  8% {
-    opacity: 1;
-    transform: scale(0.18);
-  }
-  26% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  65% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  73% {
-    opacity: 0;
-    transform: scale(0.78);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.78);
-  }
-}
-
-@keyframes intro-draw-arch {
-  0%, 6% {
-    stroke-dashoffset: 380;
-  }
-  26%, 100% {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes intro-draw-lower {
-  0%, 24% {
-    stroke-dashoffset: 240;
-  }
-  44%, 100% {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes intro-spokes-fade {
-  0%, 44% {
-    opacity: 0.88;
-  }
-  52%, 100% {
-    opacity: 0;
-  }
-}
-
-@keyframes intro-cuts-appear {
-  0%, 45% {
-    opacity: 0;
-  }
-  53%, 100% {
-    opacity: 1;
-  }
-}
-
-@keyframes intro-hyper-top {
-  0%, 67% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.95);
-  }
-  77%, 100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes intro-bars-flash {
-  0%, 70% {
-    opacity: 0;
-  }
-  75%, 81% {
-    opacity: 1;
-  }
-  87%, 100% {
-    opacity: 0;
-  }
-}
-
-@keyframes intro-core-bottom {
-  0%, 79% {
-    opacity: 0;
-    clip-path: inset(49% 68% 0 0);
-  }
-  90%, 100% {
-    opacity: 1;
-    clip-path: inset(49% 0 0 0);
-  }
 }
 
 /* =========================================================
@@ -1361,7 +1159,7 @@ progress {
   color: var(--gold-bright);
 }
 
-/* Medallion Draft Chips */
+/* Square Draft Chips */
 .medallion-draft-row {
   display: flex;
   flex-wrap: wrap;
@@ -1374,8 +1172,8 @@ progress {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.22rem 0.6rem 0.22rem 0.25rem;
-  border-radius: 999px;
+  padding: 0.24rem 0.65rem 0.24rem 0.26rem;
+  border-radius: var(--radius-sm);
   background: hsl(32 20% 13%);
   border: 1.5px solid var(--gold-primary);
   color: var(--text-ivory);
@@ -1383,19 +1181,19 @@ progress {
 }
 
 .medallion-avatar {
-  inline-size: 2.35rem;
-  block-size: 2.35rem;
-  border-radius: 50%;
+  inline-size: 2.55rem;
+  aspect-ratio: 480 / 466;
+  border-radius: 4px;
   overflow: hidden;
-  border: 2px solid var(--gold-bright);
+  border: 1.5px solid var(--gold-bright);
+  background: hsl(28 14% 9%);
   flex: 0 0 auto;
 }
 
 .medallion-avatar img {
+  display: block;
   inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  object-position: top center;
+  block-size: auto;
 }
 
 .draft-medallion-name {
@@ -1409,7 +1207,7 @@ progress {
 }
 
 /* =========================================================
-   NEW HYPERCORE MEDALLION BATTLEFIELD (Reference Layout + Hypercore Aesthetic)
+   HYPERCORE SQUARE-FRAME BATTLEFIELD (Uncropped Card Artwork + Hypercore Aesthetic)
    ========================================================= */
 .hyper-battlefield {
   flex: 1;
@@ -1446,7 +1244,7 @@ progress {
 
 .opp-fan-card {
   inline-size: clamp(1.9rem, 4vw, 2.5rem);
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 420 / 516;
   margin: 0 -0.45rem;
   border-radius: 4px;
   overflow: hidden;
@@ -1456,9 +1254,10 @@ progress {
 }
 
 .opp-fan-card img {
+  display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .opp-hand-count-pill {
@@ -1472,12 +1271,12 @@ progress {
   color: var(--text-sand);
 }
 
-/* Medallion Arc Row (Central Hero Medallion flanked by Team Portrait Medallions) */
+/* Square Portrait Row (Central Active Hero flanked by Team Square Frames) */
 .medallion-arc-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(0.45rem, 1.5vw, 1.1rem);
+  gap: clamp(0.5rem, 1.5vw, 1.15rem);
   flex-wrap: wrap;
   max-inline-size: 100%;
 }
@@ -1485,20 +1284,20 @@ progress {
 .flank-medallions {
   display: flex;
   align-items: center;
-  gap: clamp(0.3rem, 1vw, 0.65rem);
+  gap: clamp(0.35rem, 1vw, 0.65rem);
   flex-wrap: wrap;
   justify-content: center;
 }
 
 .ally-medallion {
   position: relative;
-  inline-size: clamp(2.85rem, 7vw, 4.1rem);
-  block-size: clamp(2.85rem, 7vw, 4.1rem);
+  inline-size: clamp(3.1rem, 7.6vw, 4.4rem);
+  aspect-ratio: 480 / 466;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 6px;
   border: 2px solid var(--gold-muted);
   background: hsl(28 16% 10%);
-  box-shadow: 0 6px 14px rgb(0 0 0 / 0.65);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.68);
   cursor: pointer;
   transition: transform 160ms ease-out, border-color 160ms ease-out;
 }
@@ -1519,27 +1318,26 @@ progress {
 }
 
 .ally-medallion-art {
+  position: absolute;
+  inset: 0;
   display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: 50%;
+  border-radius: 4px;
   overflow: hidden;
 }
 
 .ally-medallion-art img {
+  display: block;
   inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  object-position: top center;
+  block-size: auto;
 }
 
 .ally-row-pip {
   position: absolute;
-  bottom: -3px;
-  right: -3px;
+  bottom: -5px;
+  left: -5px;
   inline-size: 1.25rem;
   block-size: 1.25rem;
-  border-radius: 50%;
+  border-radius: 4px;
   background: hsl(30 18% 12%);
   border: 1.5px solid var(--gold-primary);
   color: var(--gold-bright);
@@ -1548,26 +1346,27 @@ progress {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.75);
 }
 
-/* Central Active Hero Medallion */
+/* Central Active Hero Square Frame */
 .hero-medallion-unit {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.28rem;
 }
 
 .hero-medallion {
   position: relative;
-  inline-size: clamp(5.3rem, 15vw, 7.6rem);
-  block-size: clamp(5.3rem, 15vw, 7.6rem);
-  border-radius: 50%;
-  border: 3px solid var(--gold-bright);
+  inline-size: clamp(6rem, 15.5vw, 8.2rem);
+  aspect-ratio: 480 / 466;
+  border-radius: 8px;
+  border: 2.5px solid var(--gold-bright);
   background: hsl(28 16% 9%);
   box-shadow:
     0 10px 26px rgb(0 0 0 / 0.78),
-    0 0 24px hsl(38 68% 54% / 0.26);
+    0 0 22px hsl(38 68% 54% / 0.24);
   cursor: pointer;
 }
 
@@ -1586,23 +1385,35 @@ progress {
   box-shadow: 0 10px 26px rgb(0 0 0 / 0.78), 0 0 28px hsl(40 85% 60% / 0.45);
 }
 
-.hero-medallion img {
+.hero-medallion-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.hero-medallion-art img {
+  display: block;
   inline-size: 100%;
+  block-size: auto;
+}
+
+.hero-medallion-art img.is-cardback {
   block-size: 100%;
-  border-radius: 50%;
   object-fit: cover;
-  object-position: top center;
+  object-position: center;
 }
 
 .hero-score-orb {
   position: absolute;
-  bottom: -4px;
-  right: -10px;
+  bottom: -8px;
+  left: -10px;
   min-inline-size: 2.35rem;
-  block-size: 2.35rem;
-  padding: 0 0.45rem;
-  border-radius: 999px;
-  background: radial-gradient(circle at 30% 30%, hsl(4 72% 46%), hsl(4 76% 26%));
+  block-size: 2.15rem;
+  padding: 0 0.48rem;
+  border-radius: 6px;
+  background: linear-gradient(180deg, hsl(4 72% 44%), hsl(4 76% 24%));
   border: 2px solid var(--gold-bright);
   color: #fff;
   font-family: var(--font-display);
@@ -1611,11 +1422,12 @@ progress {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.75);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.82);
+  z-index: 2;
 }
 
 .hero-score-orb.me {
-  background: radial-gradient(circle at 30% 30%, hsl(38 72% 46%), hsl(32 76% 24%));
+  background: linear-gradient(180deg, hsl(38 74% 45%), hsl(32 76% 23%));
 }
 
 .hero-nameplate {
@@ -1771,17 +1583,18 @@ progress {
 
 .pile-card-art {
   inline-size: 100%;
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 420 / 516;
   border-radius: 4px;
   overflow: hidden;
   border: 1px solid var(--bronze-trim);
-  background: hsl(28 12% 12%);
+  background: hsl(28 12% 10%);
 }
 
 .pile-card-art img {
+  display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .empty-discard-slot {

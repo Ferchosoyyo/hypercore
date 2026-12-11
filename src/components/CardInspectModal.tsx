@@ -92,7 +92,7 @@ export const CardInspectModal: React.FC<{
       {target.kind === 'core' && (
         <div className="inspect-card-grid">
           <div className="inspect-large-art">
-            <div className="card-frame">
+            <div className="card-frame is-core">
               <img src={CORE_IMAGES[target.coreType]} alt={CORE_LABELS[target.coreType]} />
             </div>
           </div>

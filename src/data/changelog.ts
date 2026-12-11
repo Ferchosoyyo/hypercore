@@ -5,7 +5,7 @@ export interface ChangelogRelease {
   changes: string[];
 }
 
-export const CURRENT_VERSION = 'BETA V.0.2.1';
+export const CURRENT_VERSION = 'BETA V.0.2.2';
 
 /**
  * Historical update registry.
@@ -14,9 +14,18 @@ export const CURRENT_VERSION = 'BETA V.0.2.1';
  */
 export const CHANGELOG_HISTORY: ChangelogRelease[] = [
   {
-    version: 'HYPERCORE BETA V.0.2.1',
+    version: 'HYPERCORE BETA V.0.2.2',
     date: '11 Dic 2026',
     isLatest: true,
+    changes: [
+      'Animación de introducción rediseñada a 60 fps: trazo continuo y simétrico del hipercubo isométrico, separación limpia de vértices y transformación fluida de las 9 barras directamente en cada letra del logotipo HYPERCORE fiel a la referencia.',
+      'Marcos cuadrados en combate y formación: eliminados los marcos redondos que recortaban las esquinas de los campeones; ahora el campeón activo y los aliados se muestran en marcos cuadrados ajustados al panel de arte oficial (conservando nombre, ilustración completa y estadísticas de Ataque/Defensa sin cortes).',
+      'Ajuste de proporciones exactas en cartas de Core, Habilidad y pilas en mesa/mano para evitar recortes laterales en los bordes de las cartas.',
+    ],
+  },
+  {
+    version: 'HYPERCORE BETA V.0.2.1',
+    date: '11 Dic 2026',
     changes: [
       'Nueva animación de apertura de Hypercore recreada en código ligero al iniciar la página y nueva ventana histórica de Novedades.',
       'Interfaz de inicio rediseñada y simplificada con botón central Jugar para entrar a Multijugador, Vs. IA, Modo Personalizado y Modo Tester.',
