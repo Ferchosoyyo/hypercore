@@ -108,7 +108,9 @@ export interface CombatModifiers {
   bonusBuff: number;
   baseAttackDelta: number;
   baseDefenseDelta: number;
-  /** 'ataque' | 'defensa': which pool the player directs their Buff points & primary stance into */
+  /** Single stat chosen by the player to activate for this combat ('ataque' or 'defensa', null until chosen) */
+  chosenStat: 'ataque' | 'defensa' | null;
+  /** 'ataque' | 'defensa': which pool the player directs their Buff points into (mirrors chosenStat) */
   buffTarget: 'ataque' | 'defensa';
   /** Number of enemy red cores annulled this combat (triggers Cortar combo) */
   combosInterrupted: number;
@@ -161,7 +163,7 @@ export type MatchPhase =
   | 'GAME_OVER';
 
 export interface CombatBreakdown {
-  stance: 'ataque' | 'defensa';
+  stance: 'ataque' | 'defensa' | null;
   effectiveBaseAttack: number;
   effectiveBaseDefense: number;
   redActivations: number;
@@ -228,6 +230,7 @@ export type PlayerAction =
     }
   | { type: 'PICK_FIGHTER'; slotId: string }
   | { type: 'DO_MULLIGAN'; discardUids: string[] }
+  | { type: 'CHOOSE_COMBAT_STAT'; stat: 'ataque' | 'defensa' }
   | {
       type: 'PLAY_CORE';
       cardUid: string;
@@ -236,7 +239,6 @@ export type PlayerAction =
   | {
       type: 'SACRIFICE_GREEN_ANNUL_RED';
       myGreenCardUid: string;
-      fromLocation: 'hand' | 'table';
       enemyRedTableUid: string;
     }
   | {

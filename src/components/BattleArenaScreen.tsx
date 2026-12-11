@@ -2,6 +2,7 @@ import { assetUrl } from '../assetUrl';
 import React, { useState } from 'react';
 import {
   Flame,
+  Lock,
   RotateCcw,
   Search,
   Shield,
@@ -20,6 +21,7 @@ import {
   getEligibleFighterSlots,
 } from '../engine/gameEngine';
 import type {
+  CombatBreakdown,
   CoreType,
   ElementCard,
   MatchState,
@@ -39,7 +41,23 @@ interface BattleArenaScreenProps {
   onSendEmoji?: (emoji: string) => void;
 }
 
-const CONCRETE_AND_WILD: CoreType[] = ['ataque', 'defensa', 'inteligencia', 'velocidad', 'multicore'];
+const CONCRETE_AND_WILD: CoreType[] = ['multicore', 'ataque', 'defensa', 'inteligencia', 'velocidad'];
+
+const COLOR_NAMES: Record<CoreType, string> = {
+  multicore: 'Morada (Multicore)',
+  ataque: 'Roja (Ataque)',
+  defensa: 'Verde (Defensa)',
+  inteligencia: 'Azul (Inteligencia)',
+  velocidad: 'Amarilla (Velocidad)',
+};
+
+const SHORT_COLOR_TAG: Record<CoreType, string> = {
+  multicore: 'MORADA',
+  ataque: 'ROJA',
+  defensa: 'VERDE',
+  inteligencia: 'AZUL',
+  velocidad: 'AMAR.',
+};
 
 export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
   state,
@@ -55,10 +73,8 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
   const [mulliganSelected, setMulliganSelected] = useState<string[]>([]);
   const [multicoreModalUid, setMulticoreModalUid] = useState<string | null>(null);
   const [abilityChoiceModal, setAbilityChoiceModal] = useState<{ uid: string; name: string } | null>(null);
-  const [greenSacrificeSource, setGreenSacrificeSource] = useState<{
-    uid: string;
-    fromLocation: 'hand' | 'table';
-  } | null>(null);
+  const [greenHandSacrificeUid, setGreenHandSacrificeUid] = useState<string | null>(null);
+  const [statPromptPulse, setStatPromptPulse] = useState(false);
 
   const [b0, b1] = evaluateCombatBreakdowns(state);
   const myBreakdown = myIndex === 0 ? b0 : b1;
@@ -70,12 +86,18 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
   const oppChamp = oppActiveSlot ? CHAMPIONS_BY_ID[oppActiveSlot.championId] : null;
 
   const isMyCombatTurn = state.phase === 'COMBAT_TURN' && state.turnPlayerIndex === myIndex;
+  const myChosenStat = me.combatMods.chosenStat;
+  const oppChosenStat = opp.combatMods.chosenStat;
+
   const myEligibleFighters = getEligibleFighterSlots(me);
   const myEligibleIds = new Set(myEligibleFighters.map((s) => s.slotId));
 
-  const enemyActiveRedCores = opp.tableCores.filter(
-    (c) => c.coreType === 'ataque' || (c.coreType === 'multicore' && c.actingAs === 'ataque')
-  );
+  const enemyActiveRedCores = opp.tableCores.filter((c) => c.actingAs === 'ataque');
+
+  const remindChooseStatFirst = () => {
+    setStatPromptPulse(true);
+    window.setTimeout(() => setStatPromptPulse(false), 1200);
+  };
 
   const toggleMulliganCard = (uid: string) => {
     setMulliganSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
@@ -88,6 +110,10 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
 
   const handlePlayHandCard = (card: ElementCard) => {
     if (!isMyCombatTurn) return;
+    if (myChosenStat === null) {
+      remindChooseStatFirst();
+      return;
+    }
     if (card.kind === 'core') {
       if (card.coreType === 'multicore') {
         setMulticoreModalUid(card.uid);
@@ -108,18 +134,112 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
     }
   };
 
-  const handleQuickSacrificeGreen = (greenUid: string, fromLocation: 'hand' | 'table') => {
+  const handleEliminateRedFromHand = (handCardUid: string) => {
     if (!isMyCombatTurn || enemyActiveRedCores.length === 0) return;
+    if (myChosenStat === null) {
+      remindChooseStatFirst();
+      return;
+    }
     if (enemyActiveRedCores.length === 1) {
       onAction({
         type: 'SACRIFICE_GREEN_ANNUL_RED',
-        myGreenCardUid: greenUid,
-        fromLocation,
+        myGreenCardUid: handCardUid,
         enemyRedTableUid: enemyActiveRedCores[0].uid,
       });
     } else {
-      setGreenSacrificeSource({ uid: greenUid, fromLocation });
+      setGreenHandSacrificeUid(handCardUid);
     }
+  };
+
+  const renderStanceBadge = (stance: 'ataque' | 'defensa' | null) => {
+    if (stance === 'ataque') {
+      return (
+        <span className="role-tag attacker" title="Solo Ataque está activo para este jugador en este combate">
+          🔥 Juega con ATAQUE
+        </span>
+      );
+    }
+    if (stance === 'defensa') {
+      return (
+        <span
+          className="role-tag"
+          style={{
+            background: 'hsl(136 52% 20%)',
+            borderColor: 'hsl(136 55% 46%)',
+            color: 'hsl(136 80% 86%)',
+          }}
+          title="Solo Defensa está activa para este jugador en este combate"
+        >
+          🍃 Juega con DEFENSA
+        </span>
+      );
+    }
+    return (
+      <span className="badge-chip" title="Aún no ha elegido si jugará con Ataque o Defensa">
+        ⏳ Eligiendo Ataque/Defensa
+      </span>
+    );
+  };
+
+  const renderScoreBreakdownRow = (bd: CombatBreakdown) => {
+    if (bd.stance === 'ataque') {
+      const extra = bd.magicalAttack + bd.buffPool;
+      return (
+        <div className="score-meter-row">
+          <span className="score-pill primary-score">
+            <Flame size={14} color="var(--core-ataque)" aria-hidden="true" /> Ataque: {bd.totalAttackScore}
+          </span>
+          <span className="score-pill" title="Cada carta Roja (o Morada como Roja) suma 1 vez tu Daño Base al puntaje">
+            Base {bd.effectiveBaseAttack}{' '}
+            {bd.redActivations > 0
+              ? `· Activada ×${bd.redActivations} (+${bd.physicalAttack})`
+              : '· Sin activar (+0)'}
+          </span>
+          {extra !== 0 && (
+            <span className="score-pill">
+              Hab/Buff: {extra > 0 ? `+${extra}` : extra}
+            </span>
+          )}
+          <span className="score-pill" style={{ opacity: 0.52 }} title="Solo se puede activar una estadística por combate">
+            <Lock size={11} aria-hidden="true" /> Defensa inactiva
+          </span>
+        </div>
+      );
+    }
+
+    if (bd.stance === 'defensa') {
+      const extra = bd.magicalDefense + bd.buffPool;
+      return (
+        <div className="score-meter-row">
+          <span className="score-pill primary-score">
+            <Shield size={14} color="var(--core-defensa)" aria-hidden="true" /> Defensa: {bd.totalDefenseScore}
+          </span>
+          <span className="score-pill" title="Cada carta Verde (o Morada como Verde) suma 1 vez tu Defensa Base al puntaje">
+            Base {bd.effectiveBaseDefense}{' '}
+            {bd.greenActivations > 0
+              ? `· Activada ×${bd.greenActivations} (+${bd.physicalDefense})`
+              : '· Sin activar (+0)'}
+          </span>
+          {extra !== 0 && (
+            <span className="score-pill">
+              Hab/Buff: {extra > 0 ? `+${extra}` : extra}
+            </span>
+          )}
+          <span className="score-pill" style={{ opacity: 0.52 }} title="Solo se puede activar una estadística por combate">
+            <Lock size={11} aria-hidden="true" /> Ataque inactivo
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="score-meter-row">
+        <span className="score-pill primary-score">Puntaje: 0</span>
+        <span className="score-pill" style={{ color: 'var(--text-sand)' }}>
+          Base 🔥 {bd.effectiveBaseAttack} / Base 🍃 {bd.effectiveBaseDefense} (sin elegir)
+        </span>
+      </div>
+    );
   };
 
   const renderTeamStrip = (player: PlayerMatchState, isMe: boolean) => {
@@ -173,9 +293,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               🔥 Quemadura (-1500 Def · {player.counters.quemaduraCureVelocityCount}/3 ⚡)
             </span>
           )}
-          {!isMe && (
-            <span className="badge-chip">Cartas en mano: {player.hand.length}</span>
-          )}
+          {!isMe && <span className="badge-chip">Cartas en mano: {player.hand.length}</span>}
         </div>
 
         <div className="team-rows-cluster">
@@ -201,7 +319,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="hyp"
           type="button"
           className={`btn btn-sm ${c.hypernovaCount >= 5 ? 'btn-crimson' : ''}`}
-          disabled={!isMyCombatTurn || c.hypernovaCount < 5}
+          disabled={!isMyCombatTurn || myChosenStat === null || c.hypernovaCount < 5}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'hypernova' })}
         >
           ☄️ Hypernova {c.hypernovaCount}/5
@@ -214,7 +332,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="arb"
           type="button"
           className={`btn btn-sm ${c.arborificacionCount >= 5 ? 'btn-emerald' : ''}`}
-          disabled={!isMyCombatTurn || c.arborificacionCount < 5}
+          disabled={!isMyCombatTurn || myChosenStat === null || c.arborificacionCount < 5}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'arborificacion' })}
         >
           🌳 Arborificación {c.arborificacionCount}/5
@@ -227,7 +345,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="vel"
           type="button"
           className={`btn btn-sm ${c.velocidadDiosCount >= 5 ? 'btn-gold' : ''}`}
-          disabled={!isMyCombatTurn || c.velocidadDiosCount < 5}
+          disabled={!isMyCombatTurn || myChosenStat === null || c.velocidadDiosCount < 5}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'velocidadDios' })}
         >
           ⚡ Vel. Dios {c.velocidadDiosCount}/5
@@ -240,7 +358,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="chi"
           type="button"
           className={`btn btn-sm ${c.chiveoCount >= 4 ? 'btn-gold' : ''}`}
-          disabled={!isMyCombatTurn || c.chiveoCount < 4}
+          disabled={!isMyCombatTurn || myChosenStat === null || c.chiveoCount < 4}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'chiveo' })}
         >
           🐔 Chiveo {c.chiveoCount}/4
@@ -260,11 +378,12 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
         {/* Opponent Combatant Board */}
         <section className="stone-plate combatant-board">
           <div className="combatant-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
               <strong>{opp.name}</strong>
-              <span className={`role-tag ${state.attackerIndex === oppIndex ? 'attacker' : 'defender'}`}>
-                {state.attackerIndex === oppIndex ? '⚔️ Atacante' : '🛡️ Defensor'}
+              <span className="badge-chip">
+                {state.attackerIndex === oppIndex ? '1º en jugar' : '2º en jugar'}
               </span>
+              {state.phase === 'COMBAT_TURN' && renderStanceBadge(oppChosenStat)}
             </div>
             {state.phase === 'COMBAT_TURN' && state.turnPlayerIndex === oppIndex && (
               <span className="badge-chip gold">Turno del Rival...</span>
@@ -299,44 +418,40 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
             </div>
 
             <div className="table-play-area">
-              <div className="score-meter-row">
-                <span className="score-pill primary-score">Total: {oppBreakdown.finalScore}</span>
-                <span className="score-pill">
-                  <Flame size={13} color="var(--core-ataque)" aria-hidden="true" /> {oppBreakdown.totalAttackScore}
-                </span>
-                <span className="score-pill">
-                  <Shield size={13} color="var(--core-defensa)" aria-hidden="true" /> {oppBreakdown.totalDefenseScore}
-                </span>
-              </div>
+              {renderScoreBreakdownRow(oppBreakdown)}
 
               <div className="played-cards-tray" aria-label="Cartas en mesa del rival">
                 {opp.tableCores.length === 0 && opp.tableAbilities.length === 0 && (
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-ash)' }}>Sin cartas jugadas en mesa</span>
                 )}
                 {opp.tableCores.map((tc) => {
-                  const isRed = tc.coreType === 'ataque' || (tc.coreType === 'multicore' && tc.actingAs === 'ataque');
-                  const targetable = Boolean(greenSacrificeSource && isRed);
+                  const isRed = tc.actingAs === 'ataque';
+                  const targetable = Boolean(greenHandSacrificeUid && isRed);
                   return (
                     <div key={tc.uid} className="table-mini-card">
                       <div
                         className={`card-frame interactive ${targetable ? 'selected' : ''}`}
                         onClick={() => {
-                          if (targetable && greenSacrificeSource) {
+                          if (targetable && greenHandSacrificeUid) {
                             onAction({
                               type: 'SACRIFICE_GREEN_ANNUL_RED',
-                              myGreenCardUid: greenSacrificeSource.uid,
-                              fromLocation: greenSacrificeSource.fromLocation,
+                              myGreenCardUid: greenHandSacrificeUid,
                               enemyRedTableUid: tc.uid,
                             });
-                            setGreenSacrificeSource(null);
+                            setGreenHandSacrificeUid(null);
                           } else {
                             onInspect({ kind: 'core', coreType: tc.coreType });
                           }
                         }}
+                        title={
+                          targetable
+                            ? 'Toca esta Roja rival para eliminarla con tu carta de la mano'
+                            : `${CORE_LABELS[tc.coreType]} (usada como ${COLOR_NAMES[tc.actingAs]})`
+                        }
                       >
                         <img src={tc.image} alt={tc.coreType} />
-                        {tc.coreType === 'multicore' && tc.actingAs !== 'multicore' && (
-                          <span className="card-tag-overlay">{CORE_LABELS[tc.actingAs].slice(0, 3)}</span>
+                        {tc.coreType === 'multicore' && (
+                          <span className="card-tag-overlay">{SHORT_COLOR_TAG[tc.actingAs]}</span>
                         )}
                       </div>
                     </div>
@@ -382,6 +497,13 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               <span style={{ fontSize: '0.85rem', color: 'var(--text-ash)' }}>VS</span>
               <span>{oppBreakdown.finalScore}</span>
             </div>
+            {state.phase === 'COMBAT_TURN' && (
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-sand)', marginTop: 2 }}>
+                {myChosenStat === 'ataque' ? '🔥 Ataque' : myChosenStat === 'defensa' ? '🍃 Defensa' : '⏳ ?'}{' '}
+                contra{' '}
+                {oppChosenStat === 'ataque' ? '🔥 Ataque' : oppChosenStat === 'defensa' ? '🍃 Defensa' : '⏳ ?'}
+              </div>
+            )}
           </div>
 
           <div className="deck-counters-row">
@@ -413,13 +535,17 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
         </section>
 
         {/* Local Player Combatant Board */}
-        <section className="stone-plate combatant-board" style={{ borderColor: isMyCombatTurn ? 'var(--gold-primary)' : undefined }}>
+        <section
+          className="stone-plate combatant-board"
+          style={{ borderColor: isMyCombatTurn ? 'var(--gold-primary)' : undefined }}
+        >
           <div className="combatant-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
               <strong style={{ color: 'var(--gold-bright)' }}>{me.name} (Tú)</strong>
-              <span className={`role-tag ${state.attackerIndex === myIndex ? 'attacker' : 'defender'}`}>
-                {state.attackerIndex === myIndex ? '⚔️ Atacante' : '🛡️ Defensor'}
+              <span className="badge-chip">
+                {state.attackerIndex === myIndex ? '1º en jugar' : '2º en jugar'}
               </span>
+              {state.phase === 'COMBAT_TURN' && renderStanceBadge(myChosenStat)}
             </div>
             {isMyCombatTurn && <span className="badge-chip online">● Tu Turno de Jugada</span>}
           </div>
@@ -452,62 +578,32 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
             </div>
 
             <div className="table-play-area">
-              <div className="score-meter-row">
-                <span className="score-pill primary-score">Total: {myBreakdown.finalScore}</span>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${me.combatMods.buffTarget === 'ataque' ? 'btn-crimson' : ''}`}
-                  onClick={() => onAction({ type: 'SET_BUFF_TARGET', target: 'ataque' })}
-                  title="Dirigir tus puntos de Buff al Ataque"
-                >
-                  <Flame size={13} aria-hidden="true" /> Ataque: {myBreakdown.totalAttackScore}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${me.combatMods.buffTarget === 'defensa' ? 'btn-emerald' : ''}`}
-                  onClick={() => onAction({ type: 'SET_BUFF_TARGET', target: 'defensa' })}
-                  title="Dirigir tus puntos de Buff a la Defensa"
-                >
-                  <Shield size={13} aria-hidden="true" /> Defensa: {myBreakdown.totalDefenseScore}
-                </button>
-              </div>
+              {renderScoreBreakdownRow(myBreakdown)}
 
               <div className="played-cards-tray" aria-label="Tus cartas en mesa">
                 {me.tableCores.length === 0 && me.tableAbilities.length === 0 && (
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-ash)' }}>
-                    Baja Cores de tu mano para activar tu Base y Habilidades
+                    {myChosenStat === null
+                      ? 'Primero elige si juegas este combate con Ataque o con Defensa'
+                      : `Baja Cores de tu mano para activar tu Base de ${
+                          myChosenStat === 'ataque' ? 'Ataque (Rojas/Moradas)' : 'Defensa (Verdes/Moradas)'
+                        } y tus combinaciones`}
                   </span>
                 )}
-                {me.tableCores.map((tc) => {
-                  const canSacrificeFromTable =
-                    isMyCombatTurn &&
-                    enemyActiveRedCores.length > 0 &&
-                    (tc.coreType === 'defensa' || (tc.coreType === 'multicore' && tc.actingAs === 'defensa'));
-                  return (
-                    <div key={tc.uid} className="table-mini-card" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <div
-                        className="card-frame interactive"
-                        onClick={() => onInspect({ kind: 'core', coreType: tc.coreType })}
-                      >
-                        <img src={tc.image} alt={tc.coreType} />
-                        {tc.coreType === 'multicore' && tc.actingAs !== 'multicore' && (
-                          <span className="card-tag-overlay">{CORE_LABELS[tc.actingAs].slice(0, 3)}</span>
-                        )}
-                      </div>
-                      {canSacrificeFromTable && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-emerald"
-                          style={{ padding: '2px 4px', fontSize: '0.64rem', minBlockSize: 22 }}
-                          onClick={() => handleQuickSacrificeGreen(tc.uid, 'table')}
-                          title="Sacrificar este Verde para destruir un Core Rojo rival"
-                        >
-                          Anular 🔥
-                        </button>
+                {me.tableCores.map((tc) => (
+                  <div key={tc.uid} className="table-mini-card">
+                    <div
+                      className="card-frame interactive"
+                      onClick={() => onInspect({ kind: 'core', coreType: tc.coreType })}
+                      title={`${CORE_LABELS[tc.coreType]} en mesa (usada como ${COLOR_NAMES[tc.actingAs]}). Ya en mesa no puede retirarse para eliminar Rojas rivales.`}
+                    >
+                      <img src={tc.image} alt={tc.coreType} />
+                      {tc.coreType === 'multicore' && (
+                        <span className="card-tag-overlay">{SHORT_COLOR_TAG[tc.actingAs]}</span>
                       )}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
                 {me.tableAbilities.map((ta) => {
                   const def = ABILITIES_BY_ID[ta.abilityId];
                   if (!def) return null;
@@ -584,7 +680,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                   Fase de Rebobinado — Selecciona las cartas que quieras cambiar (1 intento)
                 </strong>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-sand)' }}>
-                  Toca las cartas para marcarlas y presiona Rebobinar, o conserva tu mano actual.
+                  Revisa tu mano para decidir si maximizarás Ataque o Defensa. Toca cartas para cambiarlas o conserva tu mano.
                 </div>
               </div>
               {!me.mulliganDone ? (
@@ -652,21 +748,67 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
         {/* Phase: COMBAT_TURN */}
         {state.phase === 'COMBAT_TURN' && (
           <section className="stone-plate hand-dock">
+            {/* Mandatory Single-Stat Strategy Choice Banner */}
+            {myChosenStat === null && (
+              <div
+                style={{
+                  padding: '0.65rem 0.8rem',
+                  borderRadius: 'var(--radius-sm)',
+                  background: statPromptPulse ? 'hsl(38 55% 22%)' : 'hsl(34 30% 13%)',
+                  border: `1.5px solid ${statPromptPulse ? 'var(--gold-bright)' : 'var(--gold-primary)'}`,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.6rem',
+                }}
+              >
+                <div>
+                  <strong style={{ color: 'var(--gold-bright)', fontSize: '0.92rem' }}>
+                    ¿Con qué estadística jugarás este combate? (Solo puedes activar una)
+                  </strong>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-sand)' }}>
+                    Elige maximizar <strong>Ataque</strong> o <strong>Defensa</strong> según tu mano. Gana quien logre el puntaje más alto al final.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <button
+                    id="btn-choose-ataque"
+                    type="button"
+                    className="btn btn-crimson"
+                    onClick={() => onAction({ type: 'CHOOSE_COMBAT_STAT', stat: 'ataque' })}
+                  >
+                    <Flame size={16} aria-hidden="true" /> Jugar con ATAQUE (Base {myBreakdown.effectiveBaseAttack})
+                  </button>
+                  <button
+                    id="btn-choose-defensa"
+                    type="button"
+                    className="btn btn-emerald"
+                    onClick={() => onAction({ type: 'CHOOSE_COMBAT_STAT', stat: 'defensa' })}
+                  >
+                    <Shield size={16} aria-hidden="true" /> Jugar con DEFENSA (Base {myBreakdown.effectiveBaseDefense})
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="hand-controls-bar">
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
                 <strong style={{ color: isMyCombatTurn ? 'var(--gold-bright)' : 'var(--text-sand)' }}>
-                  {isMyCombatTurn
-                    ? 'Tu Jugada: Baja las cartas que quieras (puedes guardar otras) y pulsa Terminar Jugada'
-                    : `Esperando jugada de ${opp.name}...`}
+                  {!isMyCombatTurn
+                    ? `Esperando jugada de ${opp.name}...`
+                    : myChosenStat === null
+                      ? 'Paso 1: Elige arriba si juegas con Ataque o con Defensa antes de bajar tus cartas'
+                      : `Tu Jugada (${myChosenStat === 'ataque' ? '🔥 ATAQUE' : '🍃 DEFENSA'}): Baja las cartas que quieras o guarda en mano`}
                 </strong>
                 {renderCountersButtons()}
-                {greenSacrificeSource && (
+                {greenHandSacrificeUid && (
                   <button
                     type="button"
                     className="btn btn-sm btn-crimson"
-                    onClick={() => setGreenSacrificeSource(null)}
+                    onClick={() => setGreenHandSacrificeUid(null)}
                   >
-                    Cancelar selección de Rojo rival
+                    Toca la Roja rival a eliminar (Cancelar)
                   </button>
                 )}
               </div>
@@ -695,11 +837,11 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 const label = card.kind === 'core' ? CORE_LABELS[card.coreType] : def?.name || '';
                 const abilityCheck =
                   card.kind === 'habilidad' ? canPlayAbilityCard(state, myIndex, card.abilityId) : { ok: true };
-                const canSacrificeGreenFromHand =
+                const canEliminateEnemyRedWithGreen =
                   isMyCombatTurn &&
                   enemyActiveRedCores.length > 0 &&
                   card.kind === 'core' &&
-                  (card.coreType === 'defensa' || card.coreType === 'multicore');
+                  card.coreType === 'defensa';
 
                 return (
                   <div key={card.uid} className="hand-card-slot">
@@ -714,7 +856,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                           onInspect({ kind: 'habilidad', card: def });
                         }
                       }}
-                      title={abilityCheck.reason || `Jugar ${label}`}
+                      title={abilityCheck.reason || `Usar ${label}`}
                     >
                       <img src={img} alt={label} />
                       <button
@@ -735,22 +877,29 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                         <button
                           type="button"
-                          className="btn btn-sm"
-                          style={{ padding: '0.28rem 0.4rem', fontSize: '0.73rem' }}
+                          className={`btn btn-sm ${card.coreType === 'multicore' ? 'btn-gold' : ''}`}
+                          style={{ padding: '0.28rem 0.38rem', fontSize: '0.72rem' }}
                           disabled={!isMyCombatTurn}
                           onClick={() => handlePlayHandCard(card)}
+                          title={
+                            card.coreType === 'multicore'
+                              ? 'Elegir cómo usar esta Carta Morada (como Morada, otro color o eliminar Roja rival)'
+                              : card.coreType === 'defensa'
+                                ? 'Bajar Verde a mesa (recuerda: una vez en mesa ya no podrá usarse para eliminar una Roja rival)'
+                                : `Bajar ${label} a mesa`
+                          }
                         >
-                          {card.coreType === 'multicore' ? 'Elegir Core' : 'Bajar'}
+                          {card.coreType === 'multicore' ? '🟣 Usar Morada' : 'Bajar a Mesa'}
                         </button>
-                        {canSacrificeGreenFromHand && (
+                        {canEliminateEnemyRedWithGreen && (
                           <button
                             type="button"
                             className="btn btn-sm btn-emerald"
                             style={{ padding: '0.24rem 0.35rem', fontSize: '0.68rem' }}
-                            onClick={() => handleQuickSacrificeGreen(card.uid, 'hand')}
-                            title="Sacrificar este Core como Verde para anular un Core Rojo rival"
+                            onClick={() => handleEliminateRedFromHand(card.uid)}
+                            title="Usar esta Verde directamente desde tu mano para eliminar una Roja rival en mesa"
                           >
-                            <ShieldOff size={11} aria-hidden="true" /> Anular Rojo
+                            <ShieldOff size={11} aria-hidden="true" /> Eliminar Roja
                           </button>
                         )}
                       </div>
@@ -771,7 +920,13 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                           className="btn btn-sm btn-ghost"
                           style={{ padding: '0.28rem 0.35rem' }}
                           disabled={!isMyCombatTurn}
-                          onClick={() => onAction({ type: 'DISCARD_HAND_ABILITY_FOR_BUFF', cardUid: card.uid })}
+                          onClick={() => {
+                            if (myChosenStat === null) {
+                              remindChooseStatFirst();
+                              return;
+                            }
+                            onAction({ type: 'DISCARD_HAND_ABILITY_FOR_BUFF', cardUid: card.uid });
+                          }}
                           title="Desechar Habilidad"
                           aria-label={`Desechar ${label}`}
                         >
@@ -787,37 +942,97 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
         )}
       </div>
 
-      {/* Multicore Element Selector Modal */}
+      {/* Carta Morada (Multicore) Full Options Modal */}
       <ModalDialog
         open={Boolean(multicoreModalUid)}
-        title="Multicore — ¿Como qué elemento deseas jugarlo?"
+        title="Carta Morada (Multicore) — ¿Cómo deseas usarla?"
         onClose={() => setMulticoreModalUid(null)}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-sand)' }}>
-            Si lo juegas como <strong>Ataque (Rojo)</strong> o <strong>Defensa (Verde)</strong> activará la Base correspondiente además de contar para tus combinaciones.
+            Elige si deseas bajarla a tu mesa como <strong>Morada</strong> o como <strong>otro color</strong>, o usarla desde tu mano para <strong>eliminar una Roja rival</strong>:
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(10rem, 1fr))', gap: '0.55rem' }}>
-            {CONCRETE_AND_WILD.map((cType) => (
-              <button
-                key={cType}
-                type="button"
-                className="btn"
-                style={{ justifyContent: 'flex-start', padding: '0.7rem 0.9rem' }}
-                onClick={() => {
-                  if (multicoreModalUid) {
-                    onAction({ type: 'PLAY_CORE', cardUid: multicoreModalUid, actingAs: cType });
-                  }
-                  setMulticoreModalUid(null);
-                }}
-              >
-                <CoreBadge type={cType} />
-                <span>
-                  {CORE_LABELS[cType]}
-                  {cType === 'ataque' ? ' (+Base 🔥)' : cType === 'defensa' ? ' (+Base 🍃)' : ''}
-                </span>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(13.5rem, 1fr))', gap: '0.55rem' }}>
+            {CONCRETE_AND_WILD.map((cType) => {
+              let subtitle = 'Cuenta en mesa para combinaciones y habilidades de este color';
+              if (cType === 'multicore') {
+                subtitle = 'Queda en mesa como Morada para habilidades que piden Core Morado';
+              } else if (cType === 'ataque') {
+                subtitle =
+                  myChosenStat === 'ataque'
+                    ? `Activa / suma +1 vez tu Base de Ataque (+${myBreakdown.effectiveBaseAttack}) y cuenta como Roja`
+                    : 'Solo para combinación Roja (no activa Ataque porque juegas con Defensa)';
+              } else if (cType === 'defensa') {
+                subtitle =
+                  myChosenStat === 'defensa'
+                    ? `Activa / suma +1 vez tu Base de Defensa (+${myBreakdown.effectiveBaseDefense}) y cuenta como Verde`
+                    : 'Solo para combinación Verde (no activa Defensa porque juegas con Ataque)';
+              }
+
+              return (
+                <button
+                  key={cType}
+                  type="button"
+                  className="btn"
+                  style={{
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    textAlign: 'left',
+                    padding: '0.65rem 0.85rem',
+                    gap: '0.28rem',
+                  }}
+                  onClick={() => {
+                    if (multicoreModalUid) {
+                      onAction({ type: 'PLAY_CORE', cardUid: multicoreModalUid, actingAs: cType });
+                    }
+                    setMulticoreModalUid(null);
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
+                    <CoreBadge type={cType} /> Usar como {COLOR_NAMES[cType]}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-sand)', fontWeight: 400 }}>{subtitle}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="skill-detail-box"
+            style={{ marginBottom: 0, borderColor: enemyActiveRedCores.length > 0 ? 'hsl(136 55% 46%)' : undefined }}
+          >
+            <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--gold-bright)', marginBottom: '0.4rem' }}>
+              🛡️💥 O usar como Verde para ELIMINAR una Roja Rival en mesa:
+            </strong>
+            {enemyActiveRedCores.length === 0 ? (
+              <button type="button" className="btn btn-sm" disabled style={{ width: '100%' }}>
+                El rival no tiene cartas Rojas activas en mesa
               </button>
-            ))}
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                {enemyActiveRedCores.map((rc, idx) => (
+                  <button
+                    key={rc.uid}
+                    type="button"
+                    className="btn btn-emerald btn-sm"
+                    onClick={() => {
+                      if (multicoreModalUid) {
+                        onAction({
+                          type: 'SACRIFICE_GREEN_ANNUL_RED',
+                          myGreenCardUid: multicoreModalUid,
+                          enemyRedTableUid: rc.uid,
+                        });
+                      }
+                      setMulticoreModalUid(null);
+                    }}
+                  >
+                    <ShieldOff size={13} aria-hidden="true" /> Eliminar{' '}
+                    {rc.coreType === 'multicore' ? 'Morada (usada como Roja)' : 'Roja'} Rival #{idx + 1} (ambas al descarte)
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </ModalDialog>
@@ -841,7 +1056,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 setAbilityChoiceModal(null);
               }}
             >
-              <CoreBadge type={cType} /> {CORE_LABELS[cType]}
+              <CoreBadge type={cType} /> {COLOR_NAMES[cType]}
             </button>
           ))}
         </div>
@@ -870,9 +1085,12 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               className="skill-detail-box"
               style={{ textAlign: 'center', borderColor: 'var(--gold-primary)', padding: '1rem' }}
             >
-              <div style={{ fontSize: '1.2rem', fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
-                {state.lastResolution.p0ChampionName} ({state.lastResolution.p0Score}) VS{' '}
-                {state.lastResolution.p1ChampionName} ({state.lastResolution.p1Score})
+              <div style={{ fontSize: '1.15rem', fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+                {state.lastResolution.p0ChampionName} (
+                {state.lastResolution.p0Breakdown.stance === 'defensa' ? '🍃 Defensa' : '🔥 Ataque'}:{' '}
+                {state.lastResolution.p0Score}) VS {state.lastResolution.p1ChampionName} (
+                {state.lastResolution.p1Breakdown.stance === 'defensa' ? '🍃 Defensa' : '🔥 Ataque'}:{' '}
+                {state.lastResolution.p1Score})
               </div>
               <p style={{ margin: '0.45rem 0 0', fontWeight: 600 }}>
                 {state.lastResolution.eliminatedSlotInfo}

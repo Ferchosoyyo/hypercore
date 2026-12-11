@@ -98,15 +98,15 @@ export const CardInspectModal: React.FC<{
           </div>
           <div className="skill-detail-box" style={{ fontSize: '0.92rem' }}>
             {target.coreType === 'ataque' &&
-              'Activa 1 vez el Daño Base de tu campeón en combate y sirve para armar combinaciones que pidan Core Rojo.'}
+              'Si elegiste jugar el combate con Ataque, cada Core Rojo que bajes activa/suma 1 vez más tu Daño Base al puntaje (sin multiplicar tu Base). También sirve para combinaciones que pidan Rojo.'}
             {target.coreType === 'defensa' &&
-              'Activa 1 vez la Defensa Base de tu campeón, sirve para combinaciones Verdes, o puede sacrificarse 1x1 para destruir un Core Ataque rival en mesa (anulando todo lo que dependa de ese Rojo).'}
+              'Si elegiste jugar con Defensa, cada Core Verde que bajes activa/suma 1 vez más tu Defensa Base al puntaje. También sirve para combinaciones Verdes o puede usarse DIRECTAMENTE DESDE TU MANO para eliminar una Roja rival en mesa (si ya bajaste la Verde a mesa, ya no puede usarse para eliminar una Roja).'}
             {target.coreType === 'inteligencia' &&
-              'Elemento arcano utilizado para activar combinaciones mágicas de Campeones y cartas de Habilidad.'}
+              'Core Azul utilizado para activar combinaciones mágicas de Campeones y cartas de Habilidad.'}
             {target.coreType === 'velocidad' &&
-              'Elemento de agilidad utilizado para combinaciones rápidas, contraataques y apagar estados como Quemadura.'}
+              'Core Amarillo utilizado para combinaciones rápidas, contraataques y apagar estados como Quemadura.'}
             {target.coreType === 'multicore' &&
-              'Comodín elemental: vale por 1 Core de cualquier tipo. Si lo usas como Rojo o Verde activa la Base correspondiente, y usado como Verde también puede sacrificarse para anular un Core Rojo rival.'}
+              'Carta Morada (Multicore): al jugarla desde tu mano eliges si baja a mesa como Morada, Roja, Verde, Azul o Amarilla (si la bajas como Roja o Verde suma 1 activación de esa Base si es tu estadística elegida), o si la usas desde tu mano como Verde para eliminar una Roja rival.'}
           </div>
         </div>
       )}
@@ -275,12 +275,13 @@ export const RulesGuideModal: React.FC<{ open: boolean; onClose: () => void }> =
           </p>
         </div>
         <div className="skill-detail-box">
-          <strong style={{ color: 'var(--gold-bright)' }}>4. Activación de Base, Sacrificio Verde y Empate</strong>
+          <strong style={{ color: 'var(--gold-bright)' }}>4. Una Sola Estadística, Activaciones de Base, Morada y Verde</strong>
           <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.2rem' }}>
-            <li><strong>Base:</strong> Para sumar tu Daño Base o Defensa Base debes activarla jugando al menos un Core Rojo o Verde (o Multicore usado como Rojo/Verde). Cada core adicional vuelve a sumar la Base.</li>
-            <li><strong>Reutilización y Mesa:</strong> Tus cores en mesa activan simultáneamente todas las combinaciones compatibles de tu campeón. Cuando una habilidad pide combinación <em>en mesa</em>, cuentan los cores tuyos y los del rival.</li>
-            <li><strong>Sacrificio Verde vs. Rojo:</strong> Puedes sacrificar un Core Verde (o Multicore como Verde) para destruir un Core Rojo rival en mesa: ambos van al descarte y se anula todo lo que dependía de ese Rojo.</li>
-            <li><strong>Empate:</strong> Si empatan en puntaje máximo, ambos roban <strong>5 cartas más</strong> y el combate continúa hasta desempatar.</li>
+            <li><strong>Elección única (Ataque o Defensa):</strong> En cada combate cada jugador decide activar <strong>una sola estadística</strong> (Ataque o Defensa) según su mano. Puede darse Ataque vs. Defensa, Ataque vs. Ataque o Defensa vs. Defensa; gana el número final más alto.</li>
+            <li><strong>Activación aditiva de Base:</strong> Para sumar tu Base elegida debes activarla con un Core Rojo (si juegas Ataque) o Verde (si juegas Defensa). Cada carta adicional de ese color vuelve a sumar <strong>+1 vez tu Base</strong> al puntaje (no multiplica la estadística Base en sí, sino el número de veces que se sumó al puntaje).</li>
+            <li><strong>Carta Morada (Multicore):</strong> Al jugarla eliges si baja a mesa como <strong>Morada</strong> o como <strong>Roja, Verde, Azul o Amarilla</strong>, o si la usas desde tu mano como Verde para eliminar una Roja rival.</li>
+            <li><strong>Eliminar Roja Rival (solo desde la mano):</strong> Solo una carta Verde o Morada <strong>en tu mano</strong> puede usarse para eliminar una Roja rival en mesa (ambas se descartan y se anula todo lo que dependía de esa Roja). Si ya bajaste una Verde a mesa para tu Base o para una habilidad, ya no puede usarse para eliminar una Roja rival.</li>
+            <li><strong>Empate:</strong> Si empatan en puntaje final, ambos roban <strong>5 cartas más</strong> y el combate continúa hasta desempatar.</li>
           </ul>
         </div>
       </div>

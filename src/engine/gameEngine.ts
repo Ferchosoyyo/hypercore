@@ -32,6 +32,7 @@ export function createEmptyCombatMods(): CombatModifiers {
     bonusBuff: 0,
     baseAttackDelta: 0,
     baseDefenseDelta: 0,
+    chosenStat: null,
     buffTarget: 'ataque',
     combosInterrupted: 0,
     abilitiesDiscarded: 0,
@@ -207,22 +208,11 @@ export function countComboActivations(
     const temp = { ...counts };
     let ok = true;
     for (const req of requiredCores) {
-      if (req === 'multicore') {
-        if (temp.multicore > 0) {
-          temp.multicore -= 1;
-        } else {
-          ok = false;
-          break;
-        }
+      if (temp[req] > 0) {
+        temp[req] -= 1;
       } else {
-        if (temp[req] > 0) {
-          temp[req] -= 1;
-        } else if (temp.multicore > 0) {
-          temp.multicore -= 1;
-        } else {
-          ok = false;
-          break;
-        }
+        ok = false;
+        break;
       }
     }
     if (!ok) break;
@@ -259,28 +249,18 @@ export function canPlayAbilityCard(state: MatchState, playerIndex: 0 | 1, abilit
 
   if (def.cores.length === 0) return { ok: true };
 
-  // Special case: Aliento de dragón / Fruto de la desgracia (can annul an enemy core directly if requirements met)
   // Remember user rule: "cuando habla de combinacion en mesa se juntan los mios y los rivales"
-  const usesSharedTable = txt.includes('combinación aparece en mesa') || txt.includes('combinacion aparece en mesa') || def.cores.length >= 4;
-  const myEffectiveCores = player.tableCores.map((c) => (c.coreType === 'multicore' && c.actingAs !== 'multicore' ? c.actingAs : c.coreType));
-  // Also allow raw multicore on my table to count as 'multicore'
-  const myWildcardAware: CoreType[] = player.tableCores.map((c) => (c.coreType === 'multicore' ? 'multicore' : c.coreType));
+  const usesSharedTable =
+    txt.includes('combinación aparece en mesa') ||
+    txt.includes('combinacion aparece en mesa') ||
+    def.cores.length >= 4;
+  const myEffectiveCores: CoreType[] = player.tableCores.map((c) => c.actingAs);
+  const effectivePool: CoreType[] = usesSharedTable
+    ? [...myEffectiveCores, ...opponent.tableCores.map((c) => c.actingAs)]
+    : myEffectiveCores;
 
-  const pool = usesSharedTable
-    ? [...myWildcardAware, ...opponent.tableCores.map((c) => (c.coreType === 'multicore' ? 'multicore' : c.coreType))]
-    : myWildcardAware;
-
-  // Check either exact concrete actingAs match or wildcard match
-  const hitsWild = countComboActivations(pool, def.cores, opponent.combatMods.disabledEnemyCore);
-  const hitsConcrete = countComboActivations(
-    usesSharedTable
-      ? [...myEffectiveCores, ...opponent.tableCores.map((c) => c.actingAs)]
-      : myEffectiveCores,
-    def.cores,
-    opponent.combatMods.disabledEnemyCore
-  );
-
-  if (hitsWild > 0 || hitsConcrete > 0) {
+  const hits = countComboActivations(effectivePool, def.cores, opponent.combatMods.disabledEnemyCore);
+  if (hits > 0) {
     return { ok: true };
   }
   return {
@@ -290,10 +270,7 @@ export function canPlayAbilityCard(state: MatchState, playerIndex: 0 | 1, abilit
 }
 
 function countTableCoreType(cores: PlayedCore[], target: CoreType): number {
-  return cores.filter((c) => {
-    if (target === 'multicore') return c.coreType === 'multicore';
-    return c.coreType === target || (c.coreType === 'multicore' && c.actingAs === target);
-  }).length;
+  return cores.filter((c) => c.actingAs === target).length;
 }
 
 function countDiscardCoreType(discard: ElementCard[], target: CoreType): number {
@@ -392,7 +369,7 @@ function parsePassiveSkillText(
 
   // Mylenos conditional combos on table
   if (lower.includes('según las combinaciones en mesa')) {
-    const pool = ctx.allTableCores.map((c) => (c.coreType === 'multicore' ? 'multicore' : c.actingAs));
+    const pool = ctx.allTableCores.map((c) => c.actingAs);
     if (countComboActivations(pool, ['inteligencia', 'velocidad', 'ataque']) > 0) {
       res.addAttack += 3000;
       res.summaryParts.push('+3000 Daño');
@@ -700,7 +677,7 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     if (antiMagic || opp.combatMods.furiaOnEnemy || !myChamp) {
       return activated;
     }
-    const myPool: CoreType[] = me.tableCores.map((c) => (c.coreType === 'multicore' ? 'multicore' : c.coreType));
+    const myPool: CoreType[] = me.tableCores.map((c) => c.actingAs);
     const ctx = {
       myCores: me.tableCores,
       enemyCores: opp.tableCores,
@@ -786,37 +763,40 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       if (r.parsed.multBaseAttack > 1) effBaseAtk *= r.parsed.multBaseAttack;
     }
 
-    // Count Base Activations on table (Red / Multicore-as-Red, Green / Multicore-as-Green)
+    // Single-stat rule: each player chooses ONE stat ('ataque' OR 'defensa') to activate for the combat.
+    // The other stat remains inactive (0). Each Red (or Morada as Red) adds +effBaseAtk once to the Attack score;
+    // each Green (or Morada as Green) adds +effBaseDef once to the Defense score, without mutating the Base stat itself.
+    const chosen = me.combatMods.chosenStat;
     const redDisabled = opp.combatMods.disabledEnemyCore === 'ataque';
     const greenDisabled = opp.combatMods.disabledEnemyCore === 'defensa';
 
-    const redActivations = redDisabled
-      ? 0
-      : me.tableCores.filter((c) => c.coreType === 'ataque' || (c.coreType === 'multicore' && c.actingAs === 'ataque')).length;
-    const greenActivations = greenDisabled
-      ? 0
-      : me.tableCores.filter((c) => c.coreType === 'defensa' || (c.coreType === 'multicore' && c.actingAs === 'defensa')).length;
-
-    // User Rule: "para sumar la base debe activar la base primero, sea ataque o defensa"
-    // Exception: Núcleo Antimagia suspends abilities so fighters clash with Base values directly
-    const physicalAttack = antiMagic
-      ? effBaseAtk * Math.max(1, redActivations)
-      : redActivations > 0
-        ? redActivations * effBaseAtk
+    const redActivations =
+      chosen === 'ataque' && !redDisabled
+        ? me.tableCores.filter((c) => c.actingAs === 'ataque').length
+        : 0;
+    const greenActivations =
+      chosen === 'defensa' && !greenDisabled
+        ? me.tableCores.filter((c) => c.actingAs === 'defensa').length
         : 0;
 
-    const physicalDefense = antiMagic
-      ? effBaseDef * Math.max(1, greenActivations)
-      : greenActivations > 0
-        ? greenActivations * effBaseDef
-        : 0;
+    let physicalAttack = 0;
+    for (let i = 0; i < redActivations; i++) {
+      physicalAttack += effBaseAtk;
+    }
 
-    const magicalAttack = antiMagic
-      ? 0
-      : sumField(myRaw, 'addAttack') + me.combatMods.bonusAttack + (mySlot?.permAttackBonus || 0);
-    const magicalDefense = antiMagic
-      ? 0
-      : sumField(myRaw, 'addDefense') + me.combatMods.bonusDefense + (mySlot?.permDefenseBonus || 0);
+    let physicalDefense = 0;
+    for (let i = 0; i < greenActivations; i++) {
+      physicalDefense += effBaseDef;
+    }
+
+    const magicalAttack =
+      chosen !== 'ataque' || antiMagic
+        ? 0
+        : sumField(myRaw, 'addAttack') + me.combatMods.bonusAttack + (mySlot?.permAttackBonus || 0);
+    const magicalDefense =
+      chosen !== 'defensa' || antiMagic
+        ? 0
+        : sumField(myRaw, 'addDefense') + me.combatMods.bonusDefense + (mySlot?.permDefenseBonus || 0);
 
     const enemyDebuffOnMe = antiMagic ? 0 : sumField(oppRaw, 'enemyDebuff') + opp.combatMods.blindAbsorbEnemy;
     const buffPool = antiMagic
@@ -826,28 +806,26 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     const enemyShieldBrokenMe =
       !antiMagic && (opp.combatMods.shieldBrokenOnEnemy || oppRaw.some((r) => r.parsed.breakEnemyShield));
 
-    let totalAttackScore = Math.max(
-      0,
-      physicalAttack + magicalAttack + (me.combatMods.buffTarget === 'ataque' ? buffPool : Math.min(0, buffPool))
-    );
-    let totalDefenseScore = enemyShieldBrokenMe
-      ? 0
-      : Math.max(
-          0,
-          physicalDefense + magicalDefense + (me.combatMods.buffTarget === 'defensa' ? buffPool : Math.min(0, buffPool))
-        );
+    const totalAttackScore =
+      chosen === 'ataque' ? Math.max(0, physicalAttack + magicalAttack + buffPool) : 0;
 
-    for (const r of myRaw) {
-      if (r.parsed.multTotalDefense > 1 && !enemyShieldBrokenMe) {
-        totalDefenseScore *= r.parsed.multTotalDefense;
+    let totalDefenseScore =
+      chosen === 'defensa' && !enemyShieldBrokenMe
+        ? Math.max(0, physicalDefense + magicalDefense + buffPool)
+        : 0;
+
+    if (chosen === 'defensa' && !enemyShieldBrokenMe) {
+      for (const r of myRaw) {
+        if (r.parsed.multTotalDefense > 1) {
+          totalDefenseScore *= r.parsed.multTotalDefense;
+        }
       }
     }
 
-    const stance = me.combatMods.buffTarget;
-    const finalScore = Math.max(totalAttackScore, totalDefenseScore);
+    const finalScore = chosen === 'ataque' ? totalAttackScore : chosen === 'defensa' ? totalDefenseScore : 0;
 
     return {
-      stance,
+      stance: chosen,
       effectiveBaseAttack: effBaseAtk,
       effectiveBaseDefense: effBaseDef,
       redActivations,
@@ -874,18 +852,28 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
   // Post-pass: Physical reflection, Espejo, Rompe espadas, Chiveo halve, Perfect Evasion
   const applyCrossEffects = (me: PlayerMatchState, opp: PlayerMatchState, myB: CombatBreakdown, oppB: CombatBreakdown, myRaw: typeof raw0, oppRaw: typeof raw0) => {
     if (antiMagic) return;
-    // Physical Reflection: returns enemy physicalAttack back onto my score and cancels theirs
+    const chosen = me.combatMods.chosenStat;
+    // Physical Reflection: returns enemy physicalAttack back onto my active chosen stat
     if (myRaw.some((r) => r.parsed.reflectPhysical) || me.combatMods.reflectPhysicalEnemy) {
-      if (oppB.physicalAttack > 0) {
-        myB.magicalAttack += oppB.physicalAttack;
-        myB.totalAttackScore += oppB.physicalAttack;
+      if (oppB.physicalAttack > 0 && chosen) {
+        if (chosen === 'ataque') {
+          myB.magicalAttack += oppB.physicalAttack;
+          myB.totalAttackScore += oppB.physicalAttack;
+        } else {
+          myB.magicalDefense += oppB.physicalAttack;
+          myB.totalDefenseScore += oppB.physicalAttack;
+        }
       }
     }
-    if (myRaw.some((r) => r.parsed.mirrorTotalAttack)) {
-      myB.totalAttackScore = Math.max(myB.totalAttackScore, oppB.totalAttackScore);
+    if (myRaw.some((r) => r.parsed.mirrorTotalAttack) && chosen && oppB.totalAttackScore > 0) {
+      if (chosen === 'ataque') {
+        myB.totalAttackScore = Math.max(myB.totalAttackScore, oppB.totalAttackScore);
+      } else {
+        myB.totalDefenseScore = Math.max(myB.totalDefenseScore, oppB.totalAttackScore);
+      }
     }
     // Rompe espadas: if enemy attack is not > 2000 above my defense, halve enemy attack
-    if (oppRaw.some((r) => r.parsed.rompeEspadas)) {
+    if (oppRaw.some((r) => r.parsed.rompeEspadas) && chosen === 'ataque' && opp.combatMods.chosenStat === 'defensa') {
       if (myB.totalAttackScore > 0 && myB.totalAttackScore - oppB.totalDefenseScore <= 2000) {
         myB.totalAttackScore = Math.floor(myB.totalAttackScore / 2);
       }
@@ -894,8 +882,8 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       myB.totalAttackScore = Math.floor(myB.totalAttackScore / 2);
       myB.totalDefenseScore = Math.floor(myB.totalDefenseScore / 2);
     }
-    myB.finalScore = Math.max(myB.totalAttackScore, myB.totalDefenseScore);
-    if (me.combatMods.perfectEvasion) {
+    myB.finalScore = chosen === 'ataque' ? myB.totalAttackScore : chosen === 'defensa' ? myB.totalDefenseScore : 0;
+    if (me.combatMods.perfectEvasion && chosen) {
       // Velocidad de dios perfect evasion guarantees survival/victory over enemy score
       myB.finalScore = Math.max(myB.finalScore, oppB.finalScore + 1000);
     }
@@ -909,21 +897,8 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
 
 function autoSyncBestBuffTarget(state: MatchState, pIdx: 0 | 1): void {
   const p = state.players[pIdx];
-  const saved = p.combatMods.buffTarget;
-  p.combatMods.buffTarget = 'ataque';
-  const [a0, a1] = evaluateCombatBreakdowns(state);
-  const scoreAtk = pIdx === 0 ? a0.finalScore : a1.finalScore;
-
-  p.combatMods.buffTarget = 'defensa';
-  const [d0, d1] = evaluateCombatBreakdowns(state);
-  const scoreDef = pIdx === 0 ? d0.finalScore : d1.finalScore;
-
-  if (scoreDef > scoreAtk) {
-    p.combatMods.buffTarget = 'defensa';
-  } else if (scoreAtk > scoreDef) {
-    p.combatMods.buffTarget = 'ataque';
-  } else {
-    p.combatMods.buffTarget = saved;
+  if (p.combatMods.chosenStat) {
+    p.combatMods.buffTarget = p.combatMods.chosenStat;
   }
 }
 
@@ -1477,8 +1452,20 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       return state;
     }
 
+    case 'CHOOSE_COMBAT_STAT': {
+      if (state.phase !== 'COMBAT_TURN') return prevState;
+      if (me.combatMods.chosenStat !== null) return prevState;
+      me.combatMods.chosenStat = action.stat;
+      me.combatMods.buffTarget = action.stat;
+      state.combatLog.push(
+        `🎯 ${me.name} decidió jugar este combate con ${action.stat === 'ataque' ? 'ATAQUE 🔥' : 'DEFENSA 🍃'}.`
+      );
+      return state;
+    }
+
     case 'PLAY_CORE': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
+      if (me.combatMods.chosenStat === null) return prevState;
       const idx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'core');
       if (idx < 0) return prevState;
       const card = me.hand[idx];
@@ -1505,7 +1492,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       const mySlot = me.team.find((s) => s.slotId === me.activeSlotId);
       const myChamp = mySlot ? CHAMPIONS_BY_ID[mySlot.championId] : null;
       if (myChamp && me.tableCores.length <= 6) {
-        const pool = me.tableCores.map((c) => (c.coreType === 'multicore' ? 'multicore' : c.coreType));
+        const pool = me.tableCores.map((c) => c.actingAs);
         for (const sk of myChamp.skills) {
           const low = sk.text.toLowerCase();
           if (
@@ -1524,45 +1511,39 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       state.actionsTakenThisTurn += 1;
       autoSyncBestBuffTarget(state, playerIndex);
       state.combatLog.push(
-        `🔹 ${me.name} bajó Core ${card.coreType.toUpperCase()}${
-          card.coreType === 'multicore' && chosenType !== 'multicore' ? ` (como ${chosenType.toUpperCase()})` : ''
-        }.`
+        card.coreType === 'multicore'
+          ? `🟣 ${me.name} usó Carta Morada como ${
+              chosenType === 'multicore' ? 'MORADA (MULTICORE)' : chosenType.toUpperCase()
+            }.`
+          : `🔹 ${me.name} bajó Core ${card.coreType.toUpperCase()}.`
       );
       return state;
     }
 
     case 'SACRIFICE_GREEN_ANNUL_RED': {
-      // User Rule: "El multicore tambien se puede usar para anular un ataque rival si se usa como verde,
-      // pero toda carta verde que se usa para descartar una roja rival, desaparece junto con la roja.
-      // cuando se anula el rojo rival se anula todo lo que este activo con ese rojo, y se descarta igual que la verde"
+      // Rules:
+      // 1. Only a Green (defensa) or Purple (multicore used as green) card IN HAND can eliminate an enemy Red on table.
+      //    Once a card is already on the table, it CANNOT be used to eliminate an enemy Red.
+      // 2. Both the hand card and the enemy Red disappear into the discard pile, and everything active with that Red is annulled.
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
+      if (me.combatMods.chosenStat === null) return prevState;
+
       const enemyRedIdx = opp.tableCores.findIndex(
-        (c) =>
-          c.uid === action.enemyRedTableUid &&
-          (c.coreType === 'ataque' || (c.coreType === 'multicore' && c.actingAs === 'ataque'))
+        (c) => c.uid === action.enemyRedTableUid && c.actingAs === 'ataque'
       );
       if (enemyRedIdx < 0) return prevState;
 
-      let sacrificedCore: ElementCard | null = null;
-      if (action.fromLocation === 'hand') {
-        const hIdx = me.hand.findIndex(
-          (c) => c.uid === action.myGreenCardUid && c.kind === 'core' && (c.coreType === 'defensa' || c.coreType === 'multicore')
-        );
-        if (hIdx < 0) return prevState;
-        const [removed] = me.hand.splice(hIdx, 1);
-        sacrificedCore = removed;
-      } else {
-        const tIdx = me.tableCores.findIndex(
-          (c) =>
-            c.uid === action.myGreenCardUid &&
-            (c.coreType === 'defensa' || (c.coreType === 'multicore' && (c.actingAs === 'defensa' || c.actingAs === 'multicore')))
-        );
-        if (tIdx < 0) return prevState;
-        const [removed] = me.tableCores.splice(tIdx, 1);
-        sacrificedCore = { uid: removed.uid, kind: 'core', coreType: removed.coreType, image: removed.image };
-      }
+      const hIdx = me.hand.findIndex(
+        (c) =>
+          c.uid === action.myGreenCardUid &&
+          c.kind === 'core' &&
+          (c.coreType === 'defensa' || c.coreType === 'multicore')
+      );
+      if (hIdx < 0) return prevState;
 
+      const [sacrificedCore] = me.hand.splice(hIdx, 1);
       const [annulledEnemyRed] = opp.tableCores.splice(enemyRedIdx, 1);
+
       state.discardPile.push(sacrificedCore);
       state.discardPile.push({
         uid: annulledEnemyRed.uid,
@@ -1571,18 +1552,51 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
         image: annulledEnemyRed.image,
       });
 
+      // Discard any active enemy Ability cards on table that depended on Red and are no longer satisfied
+      const oppPoolAfter = opp.tableCores.map((c) => c.actingAs);
+      const sharedPoolAfter = [...oppPoolAfter, ...me.tableCores.map((c) => c.actingAs)];
+      const remainingEnemyAbilities = [];
+      const annulledAbilityNames: string[] = [];
+      for (const ta of opp.tableAbilities) {
+        const def = ABILITIES_BY_ID[ta.abilityId];
+        if (def && def.cores.includes('ataque')) {
+          const txt = def.text.toLowerCase();
+          const shared =
+            txt.includes('combinación aparece en mesa') ||
+            txt.includes('combinacion aparece en mesa') ||
+            def.cores.length >= 4;
+          const stillValid =
+            countComboActivations(
+              shared ? sharedPoolAfter : oppPoolAfter,
+              def.cores,
+              me.combatMods.disabledEnemyCore
+            ) > 0;
+          if (!stillValid) {
+            state.discardPile.push({ uid: ta.uid, kind: 'habilidad', abilityId: ta.abilityId });
+            annulledAbilityNames.push(def.name);
+            continue;
+          }
+        }
+        remainingEnemyAbilities.push(ta);
+      }
+      opp.tableAbilities = remainingEnemyAbilities;
+
       me.combatMods.combosInterrupted += 1;
       state.actionsTakenThisTurn += 1;
       autoSyncBestBuffTarget(state, 0);
       autoSyncBestBuffTarget(state, 1);
+      const usedPurple = sacrificedCore.kind === 'core' && sacrificedCore.coreType === 'multicore';
+      const extraCancelled =
+        annulledAbilityNames.length > 0 ? ` (también se anuló: ${annulledAbilityNames.join(', ')})` : '';
       state.combatLog.push(
-        `🛡️💥 ¡${me.name} sacrificó un Core Verde para destruir un Core Ataque de ${opp.name} y romper sus activaciones!`
+        `🛡️💥 ¡${me.name} usó ${usedPurple ? 'una Carta Morada (como Verde)' : 'una Carta Verde'} de su mano para eliminar una Roja de ${opp.name}${extraCancelled}!`
       );
       return state;
     }
 
     case 'PLAY_ABILITY': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
+      if (me.combatMods.chosenStat === null) return prevState;
       const hIdx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'habilidad');
       if (hIdx < 0) return prevState;
       const card = me.hand[hIdx];
@@ -1609,6 +1623,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'DISCARD_HAND_ABILITY_FOR_BUFF': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
+      if (me.combatMods.chosenStat === null) return prevState;
       const hIdx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'habilidad');
       if (hIdx < 0) return prevState;
       const [discarded] = me.hand.splice(hIdx, 1);
@@ -1621,7 +1636,10 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     }
 
     case 'SET_BUFF_TARGET': {
-      me.combatMods.buffTarget = action.target;
+      if (me.combatMods.chosenStat === null) {
+        me.combatMods.chosenStat = action.target;
+      }
+      me.combatMods.buffTarget = me.combatMods.chosenStat;
       return state;
     }
 
@@ -1789,16 +1807,36 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
   }
 
   if (state.phase === 'COMBAT_TURN' && state.turnPlayerIndex === 1) {
-    // 1. Check if AI has a Green core in hand and Human has an active Red core worth annulling
-    const humanRed = human.tableCores.find(
-      (c) => c.coreType === 'ataque' || (c.coreType === 'multicore' && c.actingAs === 'ataque')
-    );
+    const slot = ai.team.find((s) => s.slotId === ai.activeSlotId);
+    const champ = slot ? CHAMPIONS_BY_ID[slot.championId] : null;
+
+    // 0. Choose single combat stat (Ataque or Defensa) based on dealt hand & champion bases
+    if (ai.combatMods.chosenStat === null) {
+      const reds = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'ataque').length;
+      const greens = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'defensa').length;
+      const purples = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'multicore').length;
+      const baseAtk = champ?.baseAttack ?? 1500;
+      const baseDef = champ?.baseDefense ?? 1500;
+      const estAtk = (reds + purples) * baseAtk + (reds > 0 || purples > 0 ? 200 : 0);
+      const estDef = (greens + purples) * baseDef + (greens > 0 || purples > 0 ? 200 : 0);
+      const stat: 'ataque' | 'defensa' =
+        estDef > estAtk || (estDef === estAtk && baseDef > baseAtk) ? 'defensa' : 'ataque';
+      return { type: 'CHOOSE_COMBAT_STAT', stat };
+    }
+
+    const chosenStat = ai.combatMods.chosenStat;
+
+    // 1. Check if AI has a Green core in hand and Human has an active Red core worth eliminating
+    const humanRed = human.tableCores.find((c) => c.actingAs === 'ataque');
     const aiGreenHand = ai.hand.find((c) => c.kind === 'core' && c.coreType === 'defensa');
-    if (humanRed && aiGreenHand && human.tableCores.length >= 2) {
+    if (
+      humanRed &&
+      aiGreenHand &&
+      (chosenStat === 'ataque' || human.combatMods.chosenStat === 'ataque' || human.tableCores.length >= 2)
+    ) {
       return {
         type: 'SACRIFICE_GREEN_ANNUL_RED',
         myGreenCardUid: aiGreenHand.uid,
-        fromLocation: 'hand',
         enemyRedTableUid: humanRed.uid,
       };
     }
@@ -1810,14 +1848,41 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
       }
     }
 
-    // 3. Play Cores from hand (choosing smart element for Multicore based on AI champion's skills & highest base)
-    const nextCore = ai.hand.find((c) => c.kind === 'core');
+    // 3. Play useful Cores from hand (avoid wasting a Green core on table if playing Ataque unless needed for a combo)
+    const neededComboCores = new Set<CoreType>();
+    if (champ) {
+      for (const sk of champ.skills) {
+        for (const req of sk.cores) neededComboCores.add(req);
+      }
+    }
+    for (const h of ai.hand) {
+      if (h.kind === 'habilidad') {
+        const def = ABILITIES_BY_ID[h.abilityId];
+        if (def) for (const req of def.cores) neededComboCores.add(req);
+      }
+    }
+
+    const nextCore = ai.hand.find((c) => {
+      if (c.kind !== 'core') return false;
+      if (c.coreType === 'multicore') return true;
+      if (c.coreType === chosenStat) return true;
+      if (neededComboCores.has(c.coreType)) return true;
+      // Save unused Green in hand if playing Ataque (in case human plays Red later); other neutral cores can be played
+      if (c.coreType === 'defensa' && chosenStat === 'ataque') return false;
+      if (c.coreType === 'ataque' && chosenStat === 'defensa') return false;
+      return true;
+    });
+
     if (nextCore && nextCore.kind === 'core') {
       let actingAs: CoreType = nextCore.coreType;
       if (nextCore.coreType === 'multicore') {
-        const slot = ai.team.find((s) => s.slotId === ai.activeSlotId);
-        const champ = slot ? CHAMPIONS_BY_ID[slot.championId] : null;
-        actingAs = champ && champ.baseDefense > champ.baseAttack ? 'defensa' : 'ataque';
+        // Use Morada as Morada if a skill specifically needs 'multicore' and none is on table yet; otherwise boost chosenStat!
+        const alreadyHasPurple = ai.tableCores.some((tc) => tc.actingAs === 'multicore');
+        if (neededComboCores.has('multicore') && !alreadyHasPurple) {
+          actingAs = 'multicore';
+        } else {
+          actingAs = chosenStat;
+        }
       }
       return { type: 'PLAY_CORE', cardUid: nextCore.uid, actingAs };
     }
