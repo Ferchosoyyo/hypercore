@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, LayoutGrid, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { BookOpen, LayoutGrid, LogOut, ScrollText, Wifi, WifiOff } from 'lucide-react';
 import { assetUrl } from './assetUrl';
+import { IntroSplash } from './components/IntroSplash';
+import { ChangelogModal } from './components/ChangelogModal';
 import { LobbyScreen } from './components/LobbyScreen';
 import { DraftFormationScreen } from './components/DraftFormationScreen';
 import { BattleArenaScreen } from './components/BattleArenaScreen';
@@ -10,7 +12,13 @@ import {
   RulesGuideModal,
   type InspectTarget,
 } from './components/CardInspectModal';
-import { applyPlayerAction, computeAiNextAction, createInitialMatchState } from './engine/gameEngine';
+import { CURRENT_VERSION } from './data/changelog';
+import {
+  applyPlayerAction,
+  computeAiNextAction,
+  createDefaultMatchSettings,
+  createInitialMatchState,
+} from './engine/gameEngine';
 import {
   MultiplayerRoom,
   generateRoomCode,
@@ -18,11 +26,11 @@ import {
   type ConnectionStatus,
   type NetEnvelope,
 } from './net/multiplayer';
-import type { ExpansionId, MatchState, PlayerAction } from './types/game';
+import type { ExpansionId, MatchSettings, MatchState, PlayerAction, TesterSetupConfig } from './types/game';
 
-type SessionRole = 'none' | 'host' | 'guest' | 'ai';
+type SessionRole = 'none' | 'host' | 'guest' | 'ai' | 'tester';
 const ALL_EXPANSIONS: ExpansionId[] = ['exp1', 'exp2', 'exp3', 'exp4'];
-const SESSION_KEY = 'hypercore_session_v1';
+const SESSION_KEY = 'hypercore_session_v2';
 
 interface SavedSession {
   role: SessionRole;
@@ -47,6 +55,9 @@ function setRoomInUrl(code: string | null) {
 }
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [changelogOpen, setChangelogOpen] = useState<boolean>(false);
+
   const [playerName, setPlayerName] = useState<string>(
     () => localStorage.getItem('hypercore_player_name') || ''
   );
@@ -59,6 +70,11 @@ export default function App() {
       return [...ALL_EXPANSIONS];
     }
   });
+  const [customSettings, setCustomSettings] = useState<MatchSettings>(() => ({
+    ...createDefaultMatchSettings(),
+    isCustom: true,
+  }));
+
   const [role, setRole] = useState<SessionRole>('none');
   const [roomCode, setRoomCode] = useState('');
   const [match, setMatch] = useState<MatchState | null>(null);
@@ -163,22 +179,29 @@ export default function App() {
     [destroyRoom, handleNetMessage]
   );
 
-  const createRoom = useCallback(() => {
-    const code = generateRoomCode();
-    const initial = createInitialMatchState({
-      roomCode: code,
-      mode: 'multiplayer',
-      hostName: playerName.trim() || 'Jugador 1',
-      expansions: selectedExpansions,
-    });
-    matchRef.current = initial;
-    roleRef.current = 'host';
-    setMatch(initial);
-    setRole('host');
-    setRoomCode(code);
-    setRoomInUrl(code);
-    openRoom(code, 'host');
-  }, [openRoom, playerName, selectedExpansions]);
+  const createRoom = useCallback(
+    (useCustom: boolean) => {
+      const code = generateRoomCode();
+      const settingsToUse = useCustom
+        ? { ...customSettings, isCustom: true }
+        : createDefaultMatchSettings();
+      const initial = createInitialMatchState({
+        roomCode: code,
+        mode: 'multiplayer',
+        hostName: playerName.trim() || 'Jugador 1',
+        expansions: selectedExpansions,
+        settings: settingsToUse,
+      });
+      matchRef.current = initial;
+      roleRef.current = 'host';
+      setMatch(initial);
+      setRole('host');
+      setRoomCode(code);
+      setRoomInUrl(code);
+      openRoom(code, 'host');
+    },
+    [customSettings, openRoom, playerName, selectedExpansions]
+  );
 
   const joinRoom = useCallback(
     (raw: string) => {
@@ -205,40 +228,64 @@ export default function App() {
     setRoomInUrl(null);
   }, [destroyRoom]);
 
-  const startAiPractice = useCallback(() => {
-    destroyRoom();
-    let st = createInitialMatchState({
-      roomCode: 'IA',
-      mode: 'ai',
-      hostName: playerName.trim() || 'Jugador 1',
-      expansions: selectedExpansions,
-    });
-    st = applyPlayerAction(st, 0, { type: 'START_MATCH' });
-    matchRef.current = st;
-    roleRef.current = 'ai';
-    setMatch(st);
-    setRole('ai');
-    setRoomCode('');
-    setRoomInUrl(null);
-  }, [destroyRoom, playerName, selectedExpansions]);
+  const startAiPractice = useCallback(
+    (useCustom: boolean) => {
+      destroyRoom();
+      const settingsToUse = useCustom
+        ? { ...customSettings, isCustom: true }
+        : createDefaultMatchSettings();
+      let st = createInitialMatchState({
+        roomCode: 'IA',
+        mode: 'ai',
+        hostName: playerName.trim() || 'Jugador 1',
+        expansions: selectedExpansions,
+        settings: settingsToUse,
+      });
+      st = applyPlayerAction(st, 0, { type: 'START_MATCH' });
+      matchRef.current = st;
+      roleRef.current = 'ai';
+      setMatch(st);
+      setRole('ai');
+      setRoomCode('');
+      setRoomInUrl(null);
+    },
+    [customSettings, destroyRoom, playerName, selectedExpansions]
+  );
+
+  const startTesterCombat = useCallback(
+    (config: TesterSetupConfig) => {
+      destroyRoom();
+      let st = createInitialMatchState({
+        roomCode: 'TEST',
+        mode: 'tester',
+        hostName: playerName.trim() || 'Tester',
+        expansions: ALL_EXPANSIONS,
+      });
+      st = applyPlayerAction(st, 0, { type: 'START_TESTER_COMBAT', config });
+      matchRef.current = st;
+      roleRef.current = 'tester';
+      setMatch(st);
+      setRole('tester');
+      setRoomCode('');
+      setRoomInUrl(null);
+    },
+    [destroyRoom, playerName]
+  );
 
   // ---------- dispatch ----------
-  const dispatch = useCallback(
-    (action: PlayerAction) => {
-      const r = roleRef.current;
-      const cur = matchRef.current;
-      if (r === 'guest') {
-        roomRef.current?.sendAction(action);
-        return;
-      }
-      if (!cur) return;
-      const next = applyPlayerAction(cur, 0, action);
-      matchRef.current = next;
-      setMatch(next);
-      if (r === 'host') roomRef.current?.sendState(next);
-    },
-    []
-  );
+  const dispatch = useCallback((action: PlayerAction) => {
+    const r = roleRef.current;
+    const cur = matchRef.current;
+    if (r === 'guest') {
+      roomRef.current?.sendAction(action);
+      return;
+    }
+    if (!cur) return;
+    const next = applyPlayerAction(cur, 0, action);
+    matchRef.current = next;
+    setMatch(next);
+    if (r === 'host') roomRef.current?.sendState(next);
+  }, []);
 
   // Host keeps own name / expansions in sync while in lobby
   useEffect(() => {
@@ -257,14 +304,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, selectedExpansions, match?.phase]);
 
-  // Guest mirrors host's expansion choice
   useEffect(() => {
     if (role === 'guest' && match) setSelectedExpansions(match.selectedExpansions);
   }, [role, match?.selectedExpansions]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------- AI loop ----------
+  // ---------- AI & Tester Bot loop ----------
   useEffect(() => {
-    if (role !== 'ai' || !match) return;
+    if ((role !== 'ai' && role !== 'tester') || !match) return;
     const aiAction = computeAiNextAction(match);
     if (!aiAction) return;
     const t = window.setTimeout(() => {
@@ -273,7 +319,7 @@ export default function App() {
       const next = applyPlayerAction(cur, 1, aiAction);
       matchRef.current = next;
       setMatch(next);
-    }, 750);
+    }, 680);
     return () => window.clearTimeout(t);
   }, [role, match]);
 
@@ -293,11 +339,11 @@ export default function App() {
       openRoom(saved.roomCode, 'host');
       return;
     }
-    if (saved && saved.role === 'ai' && saved.state && !urlRoom) {
+    if (saved && (saved.role === 'ai' || saved.role === 'tester') && saved.state && !urlRoom) {
       matchRef.current = saved.state;
-      roleRef.current = 'ai';
+      roleRef.current = saved.role;
       setMatch(saved.state);
-      setRole('ai');
+      setRole(saved.role);
       return;
     }
     if (urlRoom) joinRoom(urlRoom);
@@ -311,18 +357,37 @@ export default function App() {
   const inLobby = role === 'none' || phase === 'LOBBY' || !match;
   const opponentIdx: 0 | 1 = myIndex === 0 ? 1 : 0;
   const opponentName =
-    match && (role === 'ai' || connStatus?.peerConnected) ? match.players[opponentIdx].name : '';
+    match && (role === 'ai' || role === 'tester' || connStatus?.peerConnected)
+      ? match.players[opponentIdx].name
+      : '';
 
   const online = !!connStatus?.peerConnected;
 
   return (
     <div className="app-shell">
+      {showIntro && (
+        <IntroSplash
+          onFinish={() => {
+            setShowIntro(false);
+            setChangelogOpen(true);
+          }}
+        />
+      )}
+
       <header className="top-hud stone-plate">
         <div className="brand-mark">
           <img src={assetUrl('/logo.png')} alt="HYPERCORE" className="brand-logo" />
+          <span className="badge-chip" style={{ fontSize: '0.7rem', padding: '0.12rem 0.45rem' }}>
+            {CURRENT_VERSION}
+          </span>
         </div>
         <div className="status-cluster">
-          {role === 'ai' && <span className="badge-chip gold">Práctica vs IA</span>}
+          {role === 'ai' && (
+            <span className="badge-chip gold">
+              {match?.settings?.isCustom ? '⚙️ Personalizado Vs. IA' : 'Vs. IA'}
+            </span>
+          )}
+          {role === 'tester' && <span className="badge-chip gold">🧪 Modo Tester (1 Combate)</span>}
           {(role === 'host' || role === 'guest') && (
             <>
               <span className="badge-chip gold" title="Código de sala">
@@ -342,6 +407,9 @@ export default function App() {
               </span>
             </>
           )}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChangelogOpen(true)}>
+            <ScrollText size={15} aria-hidden /> Novedades
+          </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRulesOpen(true)}>
             <BookOpen size={15} aria-hidden /> Reglas
           </button>
@@ -353,7 +421,7 @@ export default function App() {
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                if (phase === 'LOBBY' || window.confirm('¿Salir del duelo actual?')) leaveRoom();
+                if (phase === 'LOBBY' || role === 'tester' || window.confirm('¿Salir del duelo actual?')) leaveRoom();
               }}
             >
               <LogOut size={15} aria-hidden /> Salir
@@ -374,17 +442,23 @@ export default function App() {
             );
           }}
           onSelectAllExpansions={() => role !== 'guest' && setSelectedExpansions([...ALL_EXPANSIONS])}
+          customSettings={customSettings}
+          onChangeCustomSettings={setCustomSettings}
           activeSessionRole={role}
           roomCode={roomCode}
           connStatus={connStatus}
           opponentName={opponentName}
+          activeMatchSettings={match?.settings}
           onCreateMultiplayerRoom={createRoom}
           onJoinMultiplayerRoom={joinRoom}
           onStartMultiplayerMatch={() => dispatch({ type: 'START_MATCH' })}
           onStartAiPractice={startAiPractice}
+          onStartTesterCombat={startTesterCombat}
           onLeaveRoom={leaveRoom}
           onOpenGallery={() => setGalleryOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenChangelog={() => setChangelogOpen(true)}
+          onInspect={setInspect}
         />
       )}
 
@@ -392,6 +466,7 @@ export default function App() {
         <DraftFormationScreen
           me={match.players[myIndex]}
           opponent={match.players[opponentIdx]}
+          extended10v10={Boolean(match.settings?.extended10v10)}
           onSubmitFormation={(frontIds, backIds) => dispatch({ type: 'SUBMIT_FORMATION', frontIds, backIds })}
           onInspect={setInspect}
         />
@@ -403,6 +478,7 @@ export default function App() {
           myIndex={myIndex}
           onAction={dispatch}
           onInspect={setInspect}
+          onExitToLobby={leaveRoom}
           onSendEmoji={
             role === 'host' || role === 'guest'
               ? (emoji) => {
@@ -420,6 +496,7 @@ export default function App() {
         </div>
       )}
 
+      <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <CardInspectModal target={inspect} onClose={() => setInspect(null)} />
       <CatalogGalleryModal open={galleryOpen} onClose={() => setGalleryOpen(false)} onInspect={setInspect} />
       <RulesGuideModal open={rulesOpen} onClose={() => setRulesOpen(false)} />

@@ -102,11 +102,11 @@ export const CardInspectModal: React.FC<{
             {target.coreType === 'defensa' &&
               'Si elegiste jugar con Defensa, cada Core Verde que bajes activa/suma 1 vez más tu Defensa Base al puntaje. También sirve para combinaciones Verdes o puede usarse DIRECTAMENTE DESDE TU MANO para eliminar una Roja rival en mesa (si ya bajaste la Verde a mesa, ya no puede usarse para eliminar una Roja).'}
             {target.coreType === 'inteligencia' &&
-              'Core Azul utilizado para activar combinaciones mágicas de Campeones y cartas de Habilidad.'}
+              'Core Amarillo (Inteligencia) utilizado para activar combinaciones mágicas de Campeones y cartas de Habilidad.'}
             {target.coreType === 'velocidad' &&
-              'Core Amarillo utilizado para combinaciones rápidas, contraataques y apagar estados como Quemadura.'}
+              'Core Azul (Velocidad) utilizado para combinaciones rápidas, contraataques y apagar estados como Quemadura.'}
             {target.coreType === 'multicore' &&
-              'Carta Morada (Multicore): al jugarla desde tu mano eliges si baja a mesa como Morada, Roja, Verde, Azul o Amarilla (si la bajas como Roja o Verde suma 1 activación de esa Base si es tu estadística elegida), o si la usas desde tu mano como Verde para eliminar una Roja rival.'}
+              'Carta Morada (Multicore): al jugarla desde tu mano eliges si baja a mesa como Morada, Roja, Verde, Amarilla o Azul (si la bajas como Roja o Verde suma 1 activación de esa Base), o si la usas desde tu mano como Verde para eliminar una Roja rival.'}
           </div>
         </div>
       )}

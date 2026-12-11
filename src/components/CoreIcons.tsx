@@ -10,6 +10,23 @@ export const CORE_LABELS: Record<CoreType, string> = {
   multicore: 'Multicore',
 };
 
+/** Official physical card color names so labels & icons always match 100% */
+export const CORE_COLOR_NAMES: Record<CoreType, string> = {
+  ataque: 'Rojo (Ataque)',
+  defensa: 'Verde (Defensa)',
+  inteligencia: 'Amarillo (Inteligencia)',
+  velocidad: 'Azul (Velocidad)',
+  multicore: 'Morado (Multicore)',
+};
+
+export const CORE_SHORT_TAGS: Record<CoreType, string> = {
+  ataque: 'ROJO',
+  defensa: 'VERDE',
+  inteligencia: 'AMAR.',
+  velocidad: 'AZUL',
+  multicore: 'MORADO',
+};
+
 export const CORE_IMAGES: Record<CoreType, string> = {
   ataque: assetUrl('/cards/cores/ataque.webp'),
   defensa: assetUrl('/cards/cores/defensa.webp'),
@@ -59,7 +76,7 @@ export const CoreBadge: React.FC<{ type: CoreType; showLabel?: boolean }> = ({ t
   return (
     <span
       className={`core-dot ${type}`}
-      title={CORE_LABELS[type]}
+      title={CORE_COLOR_NAMES[type]}
       style={showLabel ? { inlineSize: 'auto', padding: '0 0.42rem', gap: '0.25rem' } : undefined}
     >
       <CoreGlyph type={type} size={12} />

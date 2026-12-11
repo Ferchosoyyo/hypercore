@@ -17,12 +17,12 @@
   --text-sand: hsl(36, 20%, 76%);
   --text-ash: hsl(32, 10%, 58%);
 
-  /* Core Elemental Tokens (matching physical card icons) */
+  /* Core Elemental Tokens (matching physical card colors) */
   --core-ataque: hsl(4, 74%, 48%);
   --core-defensa: hsl(126, 58%, 36%);
-  --core-inteligencia: hsl(34, 92%, 50%);
+  --core-inteligencia: hsl(36, 94%, 48%);
   --core-velocidad: hsl(199, 88%, 48%);
-  --core-multicore: hsl(42, 74%, 54%);
+  --core-multicore: hsl(278, 78%, 52%);
 
   --danger-crimson: hsl(4, 70%, 52%);
   --success-emerald: hsl(136, 52%, 44%);
@@ -953,9 +953,36 @@ dialog::backdrop {
 
 .core-dot.ataque { background: var(--core-ataque); }
 .core-dot.defensa { background: var(--core-defensa); }
-.core-dot.inteligencia { background: var(--core-inteligencia); }
+.core-dot.inteligencia { background: var(--core-inteligencia); color: #161109; }
 .core-dot.velocidad { background: var(--core-velocidad); }
-.core-dot.multicore { background: var(--core-multicore); color: #161109; }
+.core-dot.multicore { background: var(--core-multicore); color: #fff; }
+
+/* Brand-Consistent Form Controls (with @supports not fallback) */
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+progress {
+  accent-color: var(--gold-bright);
+}
+
+@supports not (accent-color: auto) {
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--bronze-trim);
+  }
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--gold-bright);
+    cursor: pointer;
+  }
+}
 
 /* Card Inspection Modal Layout */
 .inspect-card-grid {
@@ -990,7 +1017,9 @@ dialog::backdrop {
   border: 1px solid var(--gold-primary);
   font-size: 1.4rem;
   box-shadow: var(--shadow-plate);
-  animation: fade-in 180ms ease-out both;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fade-in 180ms ease-out both;
+  }
 }
 
 @keyframes fade-in {
@@ -1000,11 +1029,975 @@ dialog::backdrop {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+/* =========================================================
+   INTRO SPLASH ANIMATION (Code Recreation of Animacion de intro.mp4)
+   ========================================================= */
+.intro-splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #0b0b0b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 420ms ease-out;
+}
+
+.intro-splash-overlay.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-stage {
+  position: relative;
+  inline-size: min(86vw, 24rem);
+  aspect-ratio: 649 / 356;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.intro-cube-svg {
+  position: absolute;
+  inline-size: clamp(10.5rem, 40vw, 13.5rem);
+  block-size: auto;
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 1;
+    animation: intro-cube-lifecycle 5.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
+}
+
+.intro-back-spokes {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: intro-spokes-fade 5.1s ease-in-out forwards;
+  }
+}
+
+.intro-upper-arch {
+  stroke-dasharray: 380;
+  stroke-dashoffset: 380;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: intro-draw-arch 5.1s cubic-bezier(0.32, 0, 0.24, 1) forwards;
+  }
+}
+
+.intro-lower-hex {
+  stroke-dasharray: 240;
+  stroke-dashoffset: 240;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: intro-draw-lower 5.1s cubic-bezier(0.32, 0, 0.24, 1) forwards;
+  }
+}
+
+.intro-vertex-cuts {
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: intro-cuts-appear 5.1s ease-out forwards;
+  }
+}
+
+.intro-wordmark-wrap {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.intro-logo-top,
+.intro-logo-bottom {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.intro-logo-top {
+  clip-path: inset(0 0 51% 0);
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 0;
+    animation: intro-hyper-top 5.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
+.intro-logo-bottom {
+  clip-path: inset(49% 0 0 0);
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 0;
+    animation: intro-core-bottom 5.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
+.intro-core-bars {
+  position: absolute;
+  bottom: 4%;
+  left: 9%;
+  right: 9%;
+  height: 43%;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  opacity: 0;
+  pointer-events: none;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: intro-bars-flash 5.1s ease-in-out forwards;
+  }
+}
+
+.intro-core-bars .bar-c {
+  inline-size: 62%;
+  block-size: 88%;
+  border: 9px solid #fff;
+  border-right-color: transparent;
+  border-radius: 50% 0 0 50%;
+}
+
+.intro-core-bars .bar-v {
+  inline-size: 13px;
+  block-size: 86%;
+  background: #fff;
+  border-radius: 2px;
+}
+
+.intro-skip-btn {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  color: hsl(0 0% 72%);
+  border-color: hsl(0 0% 24%);
+}
+
+@keyframes intro-cube-lifecycle {
+  0% {
+    opacity: 0;
+    transform: scale(0.06);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(0.18);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  73% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+}
+
+@keyframes intro-draw-arch {
+  0%, 6% {
+    stroke-dashoffset: 380;
+  }
+  26%, 100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes intro-draw-lower {
+  0%, 24% {
+    stroke-dashoffset: 240;
+  }
+  44%, 100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes intro-spokes-fade {
+  0%, 44% {
+    opacity: 0.88;
+  }
+  52%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes intro-cuts-appear {
+  0%, 45% {
+    opacity: 0;
+  }
+  53%, 100% {
+    opacity: 1;
+  }
+}
+
+@keyframes intro-hyper-top {
+  0%, 67% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  77%, 100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes intro-bars-flash {
+  0%, 70% {
+    opacity: 0;
+  }
+  75%, 81% {
+    opacity: 1;
+  }
+  87%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes intro-core-bottom {
+  0%, 79% {
+    opacity: 0;
+    clip-path: inset(49% 68% 0 0);
+  }
+  90%, 100% {
+    opacity: 1;
+    clip-path: inset(49% 0 0 0);
+  }
+}
+
+/* =========================================================
+   STREAMLINED HOME & PLAY HUB STYLES
+   ========================================================= */
+.home-center-card {
+  max-inline-size: 38rem;
+  text-align: center;
+}
+
+.home-play-cta {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  letter-spacing: 0.12em;
+  padding: 0.9rem 1.8rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.65), 0 0 22px hsl(40 70% 55% / 0.26);
+}
+
+.play-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.55rem;
+}
+
+.mode-tab-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: hsl(28 13% 10%);
+  border: 1.5px solid var(--bronze-trim);
+  color: var(--text-ivory);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mode-tab-card span {
+  font-size: 0.73rem;
+  color: var(--text-sand);
+}
+
+.mode-tab-card.active {
+  background: linear-gradient(180deg, hsl(36 32% 18%), hsl(32 24% 12%));
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.custom-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.custom-toggle-row input[type='checkbox'] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+.custom-picker-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  max-block-size: 11.5rem;
+  overflow-y: auto;
+  padding: 0.45rem;
+  border-radius: var(--radius-sm);
+  background: hsl(28 14% 7%);
+  border: 1px solid hsl(32 18% 20%);
+}
+
+.picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: hsl(28 12% 13%);
+  border: 1px solid var(--bronze-trim);
+  color: var(--text-sand);
+  cursor: pointer;
+}
+
+.picker-chip.selected {
+  background: hsl(36 36% 19%);
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+/* Medallion Draft Chips */
+.medallion-draft-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-block-size: 3.8rem;
+  align-items: center;
+}
+
+.draft-medallion-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.22rem 0.6rem 0.22rem 0.25rem;
+  border-radius: 999px;
+  background: hsl(32 20% 13%);
+  border: 1.5px solid var(--gold-primary);
+  color: var(--text-ivory);
+  cursor: pointer;
+}
+
+.medallion-avatar {
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--gold-bright);
+  flex: 0 0 auto;
+}
+
+.medallion-avatar img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.draft-medallion-name {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.draft-medallion-stats {
+  font-size: 0.68rem;
+  color: var(--text-sand);
+}
+
+/* =========================================================
+   NEW HYPERCORE MEDALLION BATTLEFIELD (Reference Layout + Hypercore Aesthetic)
+   ========================================================= */
+.hyper-battlefield {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  gap: 0.5rem;
+  max-inline-size: 88rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0 auto;
+  container: battlefield / inline-size;
+}
+
+.hyper-battlefield > * {
+  min-inline-size: 0;
+}
+
+/* Opponent Top Card Fan */
+.battle-rival-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.opp-hand-fan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.opp-fan-card {
+  inline-size: clamp(1.9rem, 4vw, 2.5rem);
+  aspect-ratio: 5 / 7;
+  margin: 0 -0.45rem;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--gold-muted);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.6);
+  background: hsl(28 14% 9%);
+}
+
+.opp-fan-card img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.opp-hand-count-pill {
+  margin-left: 0.85rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: hsl(28 14% 10% / 0.92);
+  border: 1px solid var(--bronze-trim);
+  color: var(--text-sand);
+}
+
+/* Medallion Arc Row (Central Hero Medallion flanked by Team Portrait Medallions) */
+.medallion-arc-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.45rem, 1.5vw, 1.1rem);
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+
+.flank-medallions {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.3rem, 1vw, 0.65rem);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ally-medallion {
+  position: relative;
+  inline-size: clamp(2.85rem, 7vw, 4.1rem);
+  block-size: clamp(2.85rem, 7vw, 4.1rem);
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--gold-muted);
+  background: hsl(28 16% 10%);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.65);
+  cursor: pointer;
+  transition: transform 160ms ease-out, border-color 160ms ease-out;
+}
+
+.ally-medallion.front {
+  border-color: var(--gold-primary);
+}
+
+.ally-medallion.dead {
+  filter: grayscale(0.95) brightness(0.4);
+  opacity: 0.62;
+}
+
+.ally-medallion.pickable {
+  border: 2.5px solid var(--gold-bright);
+  box-shadow: 0 0 16px hsl(40 80% 60% / 0.6);
+  transform: scale(1.06);
+}
+
+.ally-medallion-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.ally-medallion-art img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.ally-row-pip {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  background: hsl(30 18% 12%);
+  border: 1.5px solid var(--gold-primary);
+  color: var(--gold-bright);
+  font-size: 0.64rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Central Active Hero Medallion */
+.hero-medallion-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.hero-medallion {
+  position: relative;
+  inline-size: clamp(5.3rem, 15vw, 7.6rem);
+  block-size: clamp(5.3rem, 15vw, 7.6rem);
+  border-radius: 50%;
+  border: 3px solid var(--gold-bright);
+  background: hsl(28 16% 9%);
+  box-shadow:
+    0 10px 26px rgb(0 0 0 / 0.78),
+    0 0 24px hsl(38 68% 54% / 0.26);
+  cursor: pointer;
+}
+
+.hero-medallion.stance-atk {
+  border-color: hsl(4 78% 58%);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.78), 0 0 26px hsl(4 80% 52% / 0.42);
+}
+
+.hero-medallion.stance-def {
+  border-color: hsl(136 62% 50%);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.78), 0 0 26px hsl(136 65% 44% / 0.42);
+}
+
+.hero-medallion.stance-both {
+  border-color: var(--gold-bright);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.78), 0 0 28px hsl(40 85% 60% / 0.45);
+}
+
+.hero-medallion img {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.hero-score-orb {
+  position: absolute;
+  bottom: -4px;
+  right: -10px;
+  min-inline-size: 2.35rem;
+  block-size: 2.35rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: radial-gradient(circle at 30% 30%, hsl(4 72% 46%), hsl(4 76% 26%));
+  border: 2px solid var(--gold-bright);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.75);
+}
+
+.hero-score-orb.me {
+  background: radial-gradient(circle at 30% 30%, hsl(38 72% 46%), hsl(32 76% 24%));
+}
+
+.hero-nameplate {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.8rem;
+}
+
+.stance-mini-tag {
+  font-size: 0.71rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: hsl(28 14% 10% / 0.9);
+  border: 1px solid var(--bronze-trim);
+  color: var(--text-sand);
+}
+
+/* Base Stat Chips with Numeric Multi-Activation Orb ("2", "3"...) directly on Base */
+.hero-bases-cluster {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.base-stat-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  background: hsl(28 14% 10%);
+  border: 1.5px solid var(--bronze-trim);
+  color: var(--text-sand);
+}
+
+.base-stat-chip.atk.activated {
+  background: hsl(4 60% 22%);
+  border-color: hsl(4 76% 56%);
+  color: #fff;
+}
+
+.base-stat-chip.def.activated {
+  background: hsl(136 54% 20%);
+  border-color: hsl(136 62% 48%);
+  color: #fff;
+}
+
+.base-stat-chip.locked {
+  opacity: 0.45;
+}
+
+.activation-count-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.35rem;
+  block-size: 1.35rem;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fff;
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.75);
+}
+
+.activation-count-orb.crimson {
+  background: hsl(4 78% 46%);
+  position: absolute;
+  top: -9px;
+  right: -9px;
+}
+
+.activation-count-orb.emerald {
+  background: hsl(136 62% 36%);
+  position: absolute;
+  top: -9px;
+  right: -9px;
+}
+
+.activation-count-orb.gold {
+  background: linear-gradient(180deg, hsl(41 86% 56%), hsl(34 82% 38%));
+  color: #161006;
+  border-color: hsl(45 95% 84%);
+}
+
+.card-corner-orb {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 4;
+}
+
+/* Middle 3-Wing Arena Grid: Draw Pile | Clash Table | Discard Pile + Turn Orb */
+.battle-center-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+@container battlefield (inline-size > 48rem) {
+  .battle-center-grid {
+    grid-template-columns: 7.5rem minmax(0, 1fr) 8.4rem;
+  }
+}
+
+.pile-wing {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+@container battlefield (inline-size > 48rem) {
+  .pile-wing {
+    flex-direction: column;
+  }
+}
+
+/* Ornamental Draw & Discard Pile Frames */
+.deck-pile-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.38rem;
+  border-radius: var(--radius-md);
+  background: hsl(28 14% 9% / 0.92);
+  border: 1.5px solid var(--gold-muted);
+  box-shadow: var(--shadow-card);
+  inline-size: clamp(4.8rem, 13vw, 6.3rem);
+}
+
+.deck-pile-frame.interactive {
+  cursor: pointer;
+  transition: transform 160ms ease-out, border-color 160ms ease-out;
+}
+
+.deck-pile-frame.interactive:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold-bright);
+}
+
+.pile-card-art {
+  inline-size: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--bronze-trim);
+  background: hsl(28 12% 12%);
+}
+
+.pile-card-art img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.empty-discard-slot {
+  inline-size: 100%;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  color: var(--text-ash);
+}
+
+.pile-count-medallion {
+  margin-top: -0.75rem;
+  z-index: 2;
+  min-inline-size: 2.05rem;
+  block-size: 2.05rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: hsl(30 18% 12%);
+  border: 2px solid var(--gold-bright);
+  color: var(--gold-bright);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.75);
+}
+
+.pile-count-medallion.crimson {
+  border-color: hsl(14 76% 58%);
+  color: hsl(24 90% 82%);
+}
+
+.pile-caption {
+  margin-top: 2px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-sand);
+}
+
+/* Central Table Clash Surface */
+.clash-table-center {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  min-block-size: 13.5rem;
+  min-inline-size: 0;
+}
+
+.arena-played-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 4.9rem;
+  padding: 0.35rem;
+  border-radius: var(--radius-sm);
+  background: hsl(28 16% 7% / 0.68);
+  border: 1px solid hsl(33 20% 20%);
+}
+
+.empty-table-hint {
+  font-size: 0.75rem;
+  color: var(--text-ash);
+  text-align: center;
+}
+
+.arena-table-card {
+  position: relative;
+  inline-size: clamp(3.15rem, 7.5vw, 4.25rem);
+  flex: 0 0 auto;
+}
+
+.arena-table-card.target-pulse .card-frame {
+  border: 2px solid hsl(136 72% 54%);
+  box-shadow: 0 0 14px hsl(136 75% 50% / 0.65);
+}
+
+.clash-divider-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-top: 1px solid hsl(35 28% 24%);
+  border-bottom: 1px solid hsl(35 28% 24%);
+}
+
+.clash-vs-numbers {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.clash-latest-log {
+  font-size: 0.73rem;
+  color: var(--text-sand);
+  max-inline-size: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Circular Double-Ring Turn Action Orb (Reference right-side medallion) */
+.turn-action-orb {
+  inline-size: 7.2rem;
+  block-size: 7.2rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, hsl(28 14% 12%), hsl(28 16% 7%));
+  border: 2px solid var(--bronze-trim);
+  box-shadow:
+    inset 0 0 0 4px hsl(28 14% 8%),
+    inset 0 0 0 5px hsl(36 35% 32%),
+    0 8px 20px rgb(0 0 0 / 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0.4rem;
+}
+
+.turn-action-orb.my-turn {
+  border-color: var(--gold-bright);
+  box-shadow:
+    inset 0 0 0 4px hsl(28 14% 8%),
+    inset 0 0 0 5px var(--gold-primary),
+    0 0 22px hsl(40 75% 55% / 0.32);
+}
+
+.turn-orb-status {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  letter-spacing: 0.06em;
+}
+
+.turn-orb-sub {
+  font-size: 0.67rem;
+  color: var(--text-sand);
+}
+
+/* Bottom Zone: Player Medallion Arc + 3 Champion Skill Strips + Hand Dock */
+.battle-player-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-inline-size: 0;
+}
+
+.player-arc-and-skills {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: center;
+}
+
+@container battlefield (inline-size > 54rem) {
+  .player-arc-and-skills {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+}
+
+.champion-skills-rack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  padding: 0.45rem;
+  border-radius: var(--radius-md);
+  background: hsl(28 14% 9% / 0.9);
+  border: 1px solid var(--bronze-trim);
+}
+
+.champ-skill-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: hsl(28 12% 12%);
+  border: 1px solid hsl(32 18% 22%);
+  color: var(--text-sand);
+  text-align: left;
+  cursor: pointer;
+}
+
+.champ-skill-strip.is-active {
+  background: linear-gradient(90deg, hsl(37 42% 19%), hsl(196 42% 17%));
+  border-color: var(--gold-bright);
+  color: var(--text-ivory);
+  box-shadow: 0 0 14px hsl(40 75% 55% / 0.25);
+}
+
+.skill-cores-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.skill-strip-text {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: 0.73rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

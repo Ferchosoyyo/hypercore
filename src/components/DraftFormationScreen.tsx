@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Search, Shield, Swords, Wand2, X } from 'lucide-react';
+import { CheckCircle2, Flame, Search, Shield, Swords, Trash2, Wand2 } from 'lucide-react';
 import { CHAMPIONS_BY_ID } from '../data/catalog';
 import type { PlayerMatchState } from '../types/game';
 import type { InspectTarget } from './CardInspectModal';
@@ -7,6 +7,7 @@ import type { InspectTarget } from './CardInspectModal';
 interface DraftFormationScreenProps {
   me: PlayerMatchState;
   opponent: PlayerMatchState;
+  extended10v10?: boolean;
   onSubmitFormation: (frontIds: string[], backIds: string[]) => void;
   onInspect: (target: InspectTarget) => void;
 }
@@ -14,21 +15,24 @@ interface DraftFormationScreenProps {
 export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
   me,
   opponent,
+  extended10v10 = false,
   onSubmitFormation,
   onInspect,
 }) => {
+  const teamSize = extended10v10 ? 10 : 5;
+  const defaultFrontCount = extended10v10 ? 5 : 3;
+
   const [frontIds, setFrontIds] = useState<string[]>([]);
   const [backIds, setBackIds] = useState<string[]>([]);
 
   const totalSelected = frontIds.length + backIds.length;
-  const isValid = frontIds.length >= 1 && backIds.length >= 1 && totalSelected === 5;
+  const isValid = frontIds.length >= 1 && backIds.length >= 1 && totalSelected === teamSize;
 
   const assignRow = (champId: string, row: 'front' | 'back') => {
     if (me.formationReady) return;
     const inFront = frontIds.includes(champId);
     const inBack = backIds.includes(champId);
 
-    // Toggle off if already in that row
     if (row === 'front' && inFront) {
       setFrontIds(frontIds.filter((id) => id !== champId));
       return;
@@ -37,8 +41,6 @@ export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
       setBackIds(backIds.filter((id) => id !== champId));
       return;
     }
-
-    // Move between rows if already selected
     if (inFront && row === 'back') {
       setFrontIds(frontIds.filter((id) => id !== champId));
       setBackIds([...backIds, champId]);
@@ -50,40 +52,84 @@ export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
       return;
     }
 
-    // Add new if < 5
-    if (totalSelected >= 5) return;
+    if (totalSelected >= teamSize) return;
     if (row === 'front') setFrontIds([...frontIds, champId]);
     else setBackIds([...backIds, champId]);
   };
 
   const handleAutoPick = () => {
     if (me.formationReady) return;
-    const top5 = me.dealtChampionIds.slice(0, 5);
-    setFrontIds(top5.slice(0, 3));
-    setBackIds(top5.slice(3, 5));
+    const top = me.dealtChampionIds.slice(0, teamSize);
+    setFrontIds(top.slice(0, defaultFrontCount));
+    setBackIds(top.slice(defaultFrontCount, teamSize));
+  };
+
+  const renderMedallionChip = (cid: string, row: 'front' | 'back') => {
+    const ch = CHAMPIONS_BY_ID[cid];
+    if (!ch) return null;
+    return (
+      <button
+        key={cid}
+        type="button"
+        className={`draft-medallion-item ${row}`}
+        onClick={() => assignRow(cid, row)}
+        disabled={me.formationReady}
+        title={`Quitar a ${ch.name} de ${row === 'front' ? 'Frontal' : 'Retaguardia'}`}
+      >
+        <span className="medallion-avatar">
+          <img src={ch.image} alt={ch.name} />
+        </span>
+        <span className="draft-medallion-name">{ch.name}</span>
+        <span className="draft-medallion-stats">
+          {ch.baseAttack}🔥 · {ch.baseDefense}🍃
+        </span>
+      </button>
+    );
   };
 
   return (
     <main className="draft-screen">
       <section className="stone-plate" style={{ padding: '0.85rem 1rem' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.65rem',
+          }}
+        >
           <div>
-            <h1 style={{ fontSize: 'clamp(1.05rem, 0.9rem + 0.8vw, 1.4rem)', color: 'var(--gold-bright)' }}>
-              Elige 5 Campeones de tus 10 Cartas Repartidas ({totalSelected}/5)
+            <h1 style={{ fontSize: 'clamp(1.05rem, 0.9rem + 0.8vw, 1.35rem)', color: 'var(--gold-bright)' }}>
+              Arma tu Formación de {teamSize} Campeones ({totalSelected}/{teamSize})
             </h1>
-            <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: 'var(--text-sand)' }}>
-              Organízalos boca abajo en <strong>Fila Frontal</strong> (lucha primero, mín. 1) y <strong>Retaguardia</strong> (mín. 1).
+            <p style={{ margin: '0.2rem 0 0', fontSize: '0.83rem', color: 'var(--text-sand)' }}>
+              Asigna tus campeones entre <strong>Fila Frontal</strong> (combate primero, mín. 1) y{' '}
+              <strong>Retaguardia</strong> (reserva estratégica, mín. 1).
             </p>
           </div>
+
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
             <span className={`badge-chip ${opponent.formationReady ? 'online' : ''}`}>
-              {opponent.formationReady ? `✓ ${opponent.name} listo` : `◌ ${opponent.name} eligiendo...`}
+              {opponent.formationReady ? `✓ ${opponent.name} listo` : `◌ ${opponent.name} armando equipo...`}
             </span>
             {!me.formationReady && (
               <>
                 <button type="button" className="btn btn-sm" onClick={handleAutoPick}>
-                  <Wand2 size={14} aria-hidden="true" /> Auto 3+2
+                  <Wand2 size={14} aria-hidden="true" /> Auto {defaultFrontCount}+{teamSize - defaultFrontCount}
                 </button>
+                {totalSelected > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setFrontIds([]);
+                      setBackIds([]);
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" /> Limpiar
+                  </button>
+                )}
                 <button
                   id="btn-confirm-formation"
                   type="button"
@@ -98,40 +144,23 @@ export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
           </div>
         </div>
 
-        <div className="formation-preview-bar" style={{ paddingInline: 0, paddingBottom: 0 }}>
+        {/* Medallion Formation Stage */}
+        <div className="formation-preview-bar" style={{ padding: '0.75rem 0 0' }}>
           <div className="formation-zone-box">
             <div className="formation-zone-title">
               <span>
                 <Swords size={14} style={{ verticalAlign: 'text-bottom', marginRight: 5 }} aria-hidden="true" />
-                FILA FRONTAL (Lucha primero)
+                FILA FRONTAL (Vanguardia)
               </span>
               <span>{frontIds.length} campeón(es)</span>
             </div>
-            <div className="mini-slots-row">
+            <div className="medallion-draft-row">
               {frontIds.length === 0 && (
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-ash)' }}>
-                  Asigna al menos 1 campeón a la fila frontal
+                  Elige al menos 1 campeón para la vanguardia
                 </span>
               )}
-              {frontIds.map((id) => {
-                const c = CHAMPIONS_BY_ID[id];
-                return (
-                  <span key={id} className="mini-champ-pill">
-                    {c?.name}
-                    {!me.formationReady && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ padding: '0 4px', minBlockSize: 20, minInlineSize: 20 }}
-                        onClick={() => assignRow(id, 'front')}
-                        aria-label={`Quitar ${c?.name}`}
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    )}
-                  </span>
-                );
-              })}
+              {frontIds.map((id) => renderMedallionChip(id, 'front'))}
             </div>
           </div>
 
@@ -139,109 +168,101 @@ export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
             <div className="formation-zone-title">
               <span>
                 <Shield size={14} style={{ verticalAlign: 'text-bottom', marginRight: 5 }} aria-hidden="true" />
-                FILA DE RETAGUARDIA (Reserva estratégica)
+                RETAGUARDIA (Reserva)
               </span>
               <span>{backIds.length} campeón(es)</span>
             </div>
-            <div className="mini-slots-row">
+            <div className="medallion-draft-row">
               {backIds.length === 0 && (
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-ash)' }}>
-                  Asigna al menos 1 campeón a la retaguardia
+                  Elige al menos 1 campeón para la retaguardia
                 </span>
               )}
-              {backIds.map((id) => {
-                const c = CHAMPIONS_BY_ID[id];
-                return (
-                  <span key={id} className="mini-champ-pill">
-                    {c?.name}
-                    {!me.formationReady && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ padding: '0 4px', minBlockSize: 20, minInlineSize: 20 }}
-                        onClick={() => assignRow(id, 'back')}
-                        aria-label={`Quitar ${c?.name}`}
-                      >
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    )}
-                  </span>
-                );
-              })}
+              {backIds.map((id) => renderMedallionChip(id, 'back'))}
             </div>
           </div>
         </div>
       </section>
 
-      {me.formationReady ? (
-        <section className="stone-plate" style={{ padding: '2rem', textAlign: 'center' }}>
-          <h2 style={{ color: 'var(--gold-bright)', marginBottom: '0.5rem' }}>
-            ¡Tus 5 Campeones están colocados boca abajo en la mesa!
-          </h2>
-          <p style={{ margin: 0, color: 'var(--text-sand)' }}>
-            Esperando a que {opponent.name} confirme su formación para voltear las cartas e iniciar el Combate #1...
-          </p>
-        </section>
-      ) : (
-        <section className="stone-plate draft-grid">
-          {me.dealtChampionIds.map((cid) => {
-            const card = CHAMPIONS_BY_ID[cid];
-            if (!card) return null;
-            const inFront = frontIds.includes(cid);
-            const inBack = backIds.includes(cid);
-            const isPicked = inFront || inBack;
+      {/* Dealt Champions Pool */}
+      <section className="stone-plate draft-grid">
+        {me.dealtChampionIds.map((cid) => {
+          const card = CHAMPIONS_BY_ID[cid];
+          if (!card) return null;
+          const inFront = frontIds.includes(cid);
+          const inBack = backIds.includes(cid);
+          const selected = inFront || inBack;
 
-            return (
-              <div key={cid} className="draft-card-unit">
-                <div
-                  className={`card-frame interactive ${isPicked ? 'selected' : ''}`}
-                  onClick={() => onInspect({ kind: 'campeon', card })}
+          return (
+            <div key={cid} className="draft-card-unit">
+              <div
+                className={`card-frame interactive ${selected ? 'selected' : ''}`}
+                onClick={() => {
+                  if (!selected && totalSelected < teamSize) {
+                    assignRow(cid, frontIds.length < defaultFrontCount ? 'front' : 'back');
+                  } else {
+                    onInspect({ kind: 'campeon', card });
+                  }
+                }}
+              >
+                <img src={card.image} alt={card.name} />
+                <button
+                  type="button"
+                  className="card-zoom-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onInspect({ kind: 'campeon', card });
+                  }}
+                  aria-label={`Inspeccionar ${card.name}`}
                 >
-                  <img src={card.image} alt={card.name} />
-                  <button
-                    type="button"
-                    className="card-zoom-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onInspect({ kind: 'campeon', card });
-                    }}
-                    aria-label={`Inspeccionar ${card.name}`}
-                  >
-                    <Search size={13} aria-hidden="true" />
-                  </button>
-                  {isPicked && (
-                    <span
-                      className="card-tag-overlay"
-                      style={{ color: 'var(--gold-bright)', fontSize: '0.74rem' }}
-                    >
-                      {inFront ? '⚔️ FRONTAL' : '🛡️ RETAGUARDIA'}
-                    </span>
-                  )}
-                </div>
-
-                <div className="draft-row-actions">
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${inFront ? 'btn-crimson' : ''}`}
-                    disabled={!isPicked && totalSelected >= 5}
-                    onClick={() => assignRow(cid, 'front')}
-                  >
-                    Frontal
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${inBack ? 'btn-emerald' : ''}`}
-                    disabled={!isPicked && totalSelected >= 5}
-                    onClick={() => assignRow(cid, 'back')}
-                  >
-                    Retaguardia
-                  </button>
-                </div>
+                  <Search size={12} aria-hidden="true" />
+                </button>
+                <span className="card-tag-overlay">
+                  {inFront ? '⚔️ FRONTAL' : inBack ? '🛡️ RETAGUARDIA' : card.name}
+                </span>
               </div>
-            );
-          })}
-        </section>
-      )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '0.73rem',
+                  padding: '0 2px',
+                  color: 'var(--text-sand)',
+                }}
+              >
+                <span>
+                  <Flame size={11} color="var(--core-ataque)" style={{ verticalAlign: 'middle' }} /> {card.baseAttack}
+                </span>
+                <span>
+                  <Shield size={11} color="var(--core-defensa)" style={{ verticalAlign: 'middle' }} /> {card.baseDefense}
+                </span>
+              </div>
+
+              <div className="draft-row-actions">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${inFront ? 'btn-gold' : ''}`}
+                  style={{ padding: '0.28rem 0.3rem', fontSize: '0.72rem' }}
+                  disabled={me.formationReady || (!selected && totalSelected >= teamSize)}
+                  onClick={() => assignRow(cid, 'front')}
+                >
+                  Frontal
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${inBack ? 'btn-gold' : ''}`}
+                  style={{ padding: '0.28rem 0.3rem', fontSize: '0.72rem' }}
+                  disabled={me.formationReady || (!selected && totalSelected >= teamSize)}
+                  onClick={() => assignRow(cid, 'back')}
+                >
+                  Retaguardia
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </section>
     </main>
   );
 };

@@ -1,11 +1,13 @@
 import { ABILITIES_BY_ID, ABILITIES_CATALOG, CHAMPIONS_BY_ID, CHAMPIONS_CATALOG } from '../data/catalog';
 import { CORE_IMAGES } from '../components/CoreIcons';
 import type {
+  ActivatedSkillEntry,
   CombatBreakdown,
   CombatModifiers,
   CoreType,
   ElementCard,
   ExpansionId,
+  MatchSettings,
   MatchState,
   PersistentCounters,
   PlayedCore,
@@ -23,6 +25,20 @@ function shuffleArray<T>(arr: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+export function createDefaultMatchSettings(): MatchSettings {
+  return {
+    isCustom: false,
+    isTester: false,
+    customChampionIds: [],
+    abilityMode: 'all',
+    abilityCount: 80,
+    customAbilityIds: [],
+    extended10v10: false,
+    cardsPerCombat: 5,
+    dualAttackDefense: false,
+  };
 }
 
 export function createEmptyCombatMods(): CombatModifiers {
@@ -90,15 +106,18 @@ export function createEmptyPlayer(index: 0 | 1, name: string, isAi = false): Pla
 
 export function createInitialMatchState(opts: {
   roomCode: string;
-  mode: 'multiplayer' | 'ai';
+  mode: 'multiplayer' | 'ai' | 'tester';
   hostName?: string;
   guestName?: string;
   expansions?: ExpansionId[];
+  settings?: MatchSettings;
 }): MatchState {
+  const isBot = opts.mode === 'ai' || opts.mode === 'tester';
   return {
     roomCode: opts.roomCode,
     mode: opts.mode,
     selectedExpansions: opts.expansions && opts.expansions.length > 0 ? opts.expansions : ['exp1', 'exp2', 'exp3', 'exp4'],
+    settings: opts.settings ? structuredClone(opts.settings) : createDefaultMatchSettings(),
     phase: 'LOBBY',
     roundNumber: 1,
     attackerIndex: 0,
@@ -111,7 +130,11 @@ export function createInitialMatchState(opts: {
     reshuffleCount: 0,
     players: [
       createEmptyPlayer(0, opts.hostName || 'Jugador 1', false),
-      createEmptyPlayer(1, opts.guestName || (opts.mode === 'ai' ? 'Guardián IA' : 'Jugador 2'), opts.mode === 'ai'),
+      createEmptyPlayer(
+        1,
+        opts.guestName || (opts.mode === 'tester' ? 'Bot Tester' : isBot ? 'Guardián IA' : 'Jugador 2'),
+        isBot
+      ),
     ],
     combatLog: ['Sala creada. Esperando inicio del duelo Hypercore.'],
     lastResolution: null,
@@ -120,7 +143,7 @@ export function createInitialMatchState(opts: {
   };
 }
 
-function buildElementDeck(expansions: ExpansionId[]): ElementCard[] {
+function buildElementDeck(expansions: ExpansionId[], settings?: MatchSettings): ElementCard[] {
   const deck: ElementCard[] = [];
   let uidCounter = 1;
   // 25 copies of each of the 5 Cores = 125 Core cards
@@ -134,8 +157,23 @@ function buildElementDeck(expansions: ExpansionId[]): ElementCard[] {
       });
     }
   }
-  // 1 copy of each Habilidad from the selected expansions (no duplicates)
-  const abilities = ABILITIES_CATALOG.filter((a) => expansions.includes(a.expansionId));
+
+  let abilities = ABILITIES_CATALOG.filter((a) => expansions.includes(a.expansionId));
+  if (settings?.isCustom) {
+    if (settings.abilityMode === 'none') {
+      abilities = [];
+    } else if (settings.abilityMode === 'count') {
+      const pool =
+        settings.customChampionIds.length >= 20 ? ABILITIES_CATALOG : abilities;
+      const cap = Math.max(0, Math.min(pool.length, Math.floor(settings.abilityCount)));
+      abilities = shuffleArray(pool).slice(0, cap);
+    } else if (settings.abilityMode === 'custom') {
+      const set = new Set(settings.customAbilityIds);
+      abilities = ABILITIES_CATALOG.filter((a) => set.has(a.id));
+    }
+  }
+
+  // 1 copy of each selected Habilidad (no duplicates)
   for (const ab of abilities) {
     deck.push({
       uid: `hab_${ab.id}_${uidCounter++}`,
@@ -182,8 +220,8 @@ function drawCardsFromElementDeck(state: MatchState, count: number): ElementCard
 }
 
 /**
- * Counts how many times `requiredCores` can be satisfied by `availableCores`
- * (supports Multicore wildcard and Reutilización de cores across different skills).
+ * Counts how many times `requiredCores` can be satisfied by `availableCores`.
+ * Every played core on a player's table is reusable across Base, all Champion skills, and all Ability cards!
  */
 export function countComboActivations(
   availableCores: CoreType[],
@@ -204,7 +242,7 @@ export function countComboActivations(
   }
 
   let activations = 0;
-  while (true) {
+  while (activations < 30) {
     const temp = { ...counts };
     let ok = true;
     for (const req of requiredCores) {
@@ -218,8 +256,6 @@ export function countComboActivations(
     if (!ok) break;
     Object.assign(counts, temp);
     activations += 1;
-    // Cap single-turn repetition at 4 for sanity
-    if (activations >= 4) break;
   }
   return activations;
 }
@@ -592,6 +628,16 @@ function parsePassiveSkillText(
     return res;
   }
 
+  // Parse Invocación printed stats e.g. "Invocación (800 Daño / 700 Defensa)"
+  const invocMatch = text.match(/invocación\s*\(\s*(\d+)\s*daño\s*\/\s*(\d+)\s*defensa\s*\)/i);
+  if (invocMatch) {
+    const iAtk = parseInt(invocMatch[1], 10) * activations;
+    const iDef = parseInt(invocMatch[2], 10) * activations;
+    res.addAttack += iAtk;
+    res.addDefense += iDef;
+    res.summaryParts.push(`Invocación +${iAtk}🔥 / +${iDef}🍃`);
+  }
+
   const stripped = cleanForBase
     .replace(/\+\d+\s*(?:de\s+)?(?:daño|defensa)\s+base/gi, '')
     .replace(/invocación\s*\([^)]*\)/gi, '');
@@ -628,15 +674,15 @@ function parsePassiveSkillText(
   }
   if (lower.includes('absorbe 3000 de daño')) {
     res.enemyDebuff += 3000 * activations;
-    res.summaryParts.push('Absorbe 3000');
+    res.summaryParts.push(`Absorbe ${3000 * activations}`);
   }
   if (lower.includes('causa 4000 de ceguera')) {
     res.enemyDebuff += 4000 * activations;
-    res.summaryParts.push('Ceguera -4000');
+    res.summaryParts.push(`Ceguera -${4000 * activations}`);
   }
   if (lower.includes('causa 1800 de daño')) {
     res.addAttack += 1800 * activations;
-    res.summaryParts.push('+1800 Daño');
+    res.summaryParts.push(`+${1800 * activations} Daño`);
   }
 
   return res;
@@ -645,6 +691,7 @@ function parsePassiveSkillText(
 export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, CombatBreakdown] {
   const p0 = state.players[0];
   const p1 = state.players[1];
+  const dualMode = Boolean(state.settings?.dualAttackDefense);
 
   const slot0 = p0.team.find((s) => s.slotId === p0.activeSlotId) || p0.team.find((s) => s.alive);
   const slot1 = p1.team.find((s) => s.slotId === p1.activeSlotId) || p1.team.find((s) => s.alive);
@@ -654,6 +701,7 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
 
   const antiMagic = p0.combatMods.antiMagicActive || p1.combatMods.antiMagicActive;
   const allTableCores = [...p0.tableCores, ...p1.tableCores];
+  const sharedCorePool: CoreType[] = allTableCores.map((c) => c.actingAs);
   const totalTableCardsCount =
     2 + p0.tableCores.length + p1.tableCores.length + p0.tableAbilities.length + p1.tableAbilities.length;
 
@@ -671,11 +719,27 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     return { atk, def };
   };
 
-  // Step 1: Gather triggered skills & abilities for each side
-  const evalSideRaw = (me: PlayerMatchState, opp: PlayerMatchState, mySlot?: TeamChampionSlot, myChamp = champ0) => {
-    const activated: { source: string; text: string; parsed: ParsedEffect }[] = [];
+  interface EvalSideResult {
+    activated: {
+      source: string;
+      text: string;
+      parsed: ParsedEffect;
+      activations: number;
+      tier?: 1 | 2 | 3;
+      abilityUid?: string;
+    }[];
+    tierCounts: Record<1 | 2 | 3, number>;
+    abilityCounts: Record<string, number>;
+  }
+
+  // Step 1: Gather triggered skills & abilities for each side (every core on table is reusable across ALL skills & abilities!)
+  const evalSideRaw = (me: PlayerMatchState, opp: PlayerMatchState, mySlot?: TeamChampionSlot, myChamp = champ0): EvalSideResult => {
+    const activated: EvalSideResult['activated'] = [];
+    const tierCounts: Record<1 | 2 | 3, number> = { 1: 0, 2: 0, 3: 0 };
+    const abilityCounts: Record<string, number> = {};
+
     if (antiMagic || opp.combatMods.furiaOnEnemy || !myChamp) {
-      return activated;
+      return { activated, tierCounts, abilityCounts };
     }
     const myPool: CoreType[] = me.tableCores.map((c) => c.actingAs);
     const ctx = {
@@ -697,37 +761,60 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       allyTwoBasesSum: getTwoAlliesBase(me, mySlot?.slotId),
     };
 
-    // Champion's 3 skills (Reutilización de cores evaluates each tier independently!)
+    // Champion's 3 skills (every core on table applies simultaneously to every skill!)
     for (const sk of myChamp.skills) {
       if (opp.combatMods.disabledEnemySkillTier === sk.tier) continue;
       const count = countComboActivations(myPool, sk.cores, opp.combatMods.disabledEnemyCore);
+      tierCounts[sk.tier] = count;
       if (count > 0) {
         const parsed = parsePassiveSkillText(sk.text, count, ctx);
         activated.push({
           source: `${myChamp.name} (Nv.${sk.tier}${count > 1 ? ` ×${count}` : ''})`,
           text: sk.text,
           parsed,
+          activations: count,
+          tier: sk.tier,
         });
       }
     }
 
-    // Played Ability cards on table
+    // Played Ability cards on table (also scale dynamically when you play 2nd/3rd matching cores!)
     for (const pa of me.tableAbilities) {
       const def = ABILITIES_BY_ID[pa.abilityId];
       if (!def) continue;
-      const parsed = parsePassiveSkillText(def.text, 1, ctx);
-      activated.push({
-        source: def.name,
-        text: def.text,
-        parsed,
-      });
+      const txt = def.text.toLowerCase();
+      const usesSharedTable =
+        txt.includes('combinación aparece en mesa') ||
+        txt.includes('combinacion aparece en mesa') ||
+        def.cores.length >= 4;
+      const count =
+        def.cores.length === 0
+          ? 1
+          : countComboActivations(
+              usesSharedTable ? sharedCorePool : myPool,
+              def.cores,
+              opp.combatMods.disabledEnemyCore
+            );
+      abilityCounts[pa.uid] = count;
+      if (count > 0) {
+        const parsed = parsePassiveSkillText(def.text, count, ctx);
+        activated.push({
+          source: `${def.name}${count > 1 ? ` ×${count}` : ''}`,
+          text: def.text,
+          parsed,
+          activations: count,
+          abilityUid: pa.uid,
+        });
+      }
     }
 
-    return activated;
+    return { activated, tierCounts, abilityCounts };
   };
 
-  const raw0 = evalSideRaw(p0, p1, slot0, champ0);
-  const raw1 = evalSideRaw(p1, p0, slot1, champ1);
+  const res0 = evalSideRaw(p0, p1, slot0, champ0);
+  const res1 = evalSideRaw(p1, p0, slot1, champ1);
+  const raw0 = res0.activated;
+  const raw1 = res1.activated;
 
   const sumField = (arr: typeof raw0, key: keyof ParsedEffect): number =>
     arr.reduce((acc, item) => acc + (Number(item.parsed[key]) || 0), 0);
@@ -742,13 +829,14 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     opp: PlayerMatchState,
     mySlot: TeamChampionSlot | undefined,
     myChamp: typeof champ0,
-    myRaw: typeof raw0,
+    myRes: EvalSideResult,
     oppRaw: typeof raw0,
     myStealAtk: number,
     myStealDef: number,
     oppStealAtk: number,
     oppStealDef: number
   ): CombatBreakdown => {
+    const myRaw = myRes.activated;
     const rawBaseAtk = (myChamp?.baseAttack || 0) + (mySlot?.permBaseAttackDelta || 0) + me.combatMods.baseAttackDelta;
     const rawBaseDef =
       (myChamp?.baseDefense || 0) +
@@ -763,19 +851,19 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       if (r.parsed.multBaseAttack > 1) effBaseAtk *= r.parsed.multBaseAttack;
     }
 
-    // Single-stat rule: each player chooses ONE stat ('ataque' OR 'defensa') to activate for the combat.
-    // The other stat remains inactive (0). Each Red (or Morada as Red) adds +effBaseAtk once to the Attack score;
-    // each Green (or Morada as Green) adds +effBaseDef once to the Defense score, without mutating the Base stat itself.
     const chosen = me.combatMods.chosenStat;
+    const atkEnabled = dualMode || chosen === 'ataque';
+    const defEnabled = dualMode || chosen === 'defensa';
+
     const redDisabled = opp.combatMods.disabledEnemyCore === 'ataque';
     const greenDisabled = opp.combatMods.disabledEnemyCore === 'defensa';
 
     const redActivations =
-      chosen === 'ataque' && !redDisabled
+      atkEnabled && !redDisabled
         ? me.tableCores.filter((c) => c.actingAs === 'ataque').length
         : 0;
     const greenActivations =
-      chosen === 'defensa' && !greenDisabled
+      defEnabled && !greenDisabled
         ? me.tableCores.filter((c) => c.actingAs === 'defensa').length
         : 0;
 
@@ -790,11 +878,11 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     }
 
     const magicalAttack =
-      chosen !== 'ataque' || antiMagic
+      !atkEnabled || antiMagic
         ? 0
         : sumField(myRaw, 'addAttack') + me.combatMods.bonusAttack + (mySlot?.permAttackBonus || 0);
     const magicalDefense =
-      chosen !== 'defensa' || antiMagic
+      !defEnabled || antiMagic
         ? 0
         : sumField(myRaw, 'addDefense') + me.combatMods.bonusDefense + (mySlot?.permDefenseBonus || 0);
 
@@ -806,26 +894,45 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     const enemyShieldBrokenMe =
       !antiMagic && (opp.combatMods.shieldBrokenOnEnemy || oppRaw.some((r) => r.parsed.breakEnemyShield));
 
-    const totalAttackScore =
-      chosen === 'ataque' ? Math.max(0, physicalAttack + magicalAttack + buffPool) : 0;
+    let totalAttackScore = 0;
+    let totalDefenseScore = 0;
+    let finalScore = 0;
 
-    let totalDefenseScore =
-      chosen === 'defensa' && !enemyShieldBrokenMe
-        ? Math.max(0, physicalDefense + magicalDefense + buffPool)
-        : 0;
-
-    if (chosen === 'defensa' && !enemyShieldBrokenMe) {
-      for (const r of myRaw) {
-        if (r.parsed.multTotalDefense > 1) {
-          totalDefenseScore *= r.parsed.multTotalDefense;
+    if (dualMode) {
+      // Custom Dual Attack & Defense mode: both stats active simultaneously and summed together!
+      totalAttackScore = Math.max(0, physicalAttack + magicalAttack);
+      totalDefenseScore = enemyShieldBrokenMe ? 0 : Math.max(0, physicalDefense + magicalDefense);
+      if (!enemyShieldBrokenMe) {
+        for (const r of myRaw) {
+          if (r.parsed.multTotalDefense > 1) totalDefenseScore *= r.parsed.multTotalDefense;
         }
       }
+      finalScore = Math.max(0, totalAttackScore + totalDefenseScore + buffPool);
+    } else {
+      totalAttackScore = chosen === 'ataque' ? Math.max(0, physicalAttack + magicalAttack + buffPool) : 0;
+      totalDefenseScore =
+        chosen === 'defensa' && !enemyShieldBrokenMe
+          ? Math.max(0, physicalDefense + magicalDefense + buffPool)
+          : 0;
+      if (chosen === 'defensa' && !enemyShieldBrokenMe) {
+        for (const r of myRaw) {
+          if (r.parsed.multTotalDefense > 1) totalDefenseScore *= r.parsed.multTotalDefense;
+        }
+      }
+      finalScore = chosen === 'ataque' ? totalAttackScore : chosen === 'defensa' ? totalDefenseScore : 0;
     }
 
-    const finalScore = chosen === 'ataque' ? totalAttackScore : chosen === 'defensa' ? totalDefenseScore : 0;
+    const activatedSkills: ActivatedSkillEntry[] = myRaw.map((r) => ({
+      source: r.source,
+      text: r.text,
+      effectSummary: r.parsed.summaryParts.join(' · ') || 'Efecto activo',
+      activations: r.activations,
+      tier: r.tier,
+      abilityUid: r.abilityUid,
+    }));
 
     return {
-      stance: chosen,
+      stance: dualMode ? 'ambos' : chosen,
       effectiveBaseAttack: effBaseAtk,
       effectiveBaseDefense: effBaseDef,
       redActivations,
@@ -838,42 +945,42 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       totalAttackScore,
       totalDefenseScore,
       finalScore,
-      activatedSkills: myRaw.map((r) => ({
-        source: r.source,
-        text: r.text,
-        effectSummary: r.parsed.summaryParts.join(' · ') || 'Efecto activo',
-      })),
+      championTierCounts: myRes.tierCounts,
+      tableAbilityCounts: myRes.abilityCounts,
+      activatedSkills,
     };
   };
 
-  const b0 = buildBreakdown(p0, p1, slot0, champ0, raw0, raw1, stealAtk0, stealDef0, stealAtk1, stealDef1);
-  const b1 = buildBreakdown(p1, p0, slot1, champ1, raw1, raw0, stealAtk1, stealDef1, stealAtk0, stealDef0);
+  const b0 = buildBreakdown(p0, p1, slot0, champ0, res0, raw1, stealAtk0, stealDef0, stealAtk1, stealDef1);
+  const b1 = buildBreakdown(p1, p0, slot1, champ1, res1, raw0, stealAtk1, stealDef1, stealAtk0, stealDef0);
 
   // Post-pass: Physical reflection, Espejo, Rompe espadas, Chiveo halve, Perfect Evasion
   const applyCrossEffects = (me: PlayerMatchState, opp: PlayerMatchState, myB: CombatBreakdown, oppB: CombatBreakdown, myRaw: typeof raw0, oppRaw: typeof raw0) => {
     if (antiMagic) return;
-    const chosen = me.combatMods.chosenStat;
-    // Physical Reflection: returns enemy physicalAttack back onto my active chosen stat
+    const chosen = dualMode ? 'ambos' : me.combatMods.chosenStat;
     if (myRaw.some((r) => r.parsed.reflectPhysical) || me.combatMods.reflectPhysicalEnemy) {
       if (oppB.physicalAttack > 0 && chosen) {
-        if (chosen === 'ataque') {
-          myB.magicalAttack += oppB.physicalAttack;
-          myB.totalAttackScore += oppB.physicalAttack;
-        } else {
+        if (chosen === 'defensa') {
           myB.magicalDefense += oppB.physicalAttack;
           myB.totalDefenseScore += oppB.physicalAttack;
+        } else {
+          myB.magicalAttack += oppB.physicalAttack;
+          myB.totalAttackScore += oppB.physicalAttack;
         }
       }
     }
     if (myRaw.some((r) => r.parsed.mirrorTotalAttack) && chosen && oppB.totalAttackScore > 0) {
-      if (chosen === 'ataque') {
-        myB.totalAttackScore = Math.max(myB.totalAttackScore, oppB.totalAttackScore);
-      } else {
+      if (chosen === 'defensa') {
         myB.totalDefenseScore = Math.max(myB.totalDefenseScore, oppB.totalAttackScore);
+      } else {
+        myB.totalAttackScore = Math.max(myB.totalAttackScore, oppB.totalAttackScore);
       }
     }
-    // Rompe espadas: if enemy attack is not > 2000 above my defense, halve enemy attack
-    if (oppRaw.some((r) => r.parsed.rompeEspadas) && chosen === 'ataque' && opp.combatMods.chosenStat === 'defensa') {
+    if (
+      oppRaw.some((r) => r.parsed.rompeEspadas) &&
+      (chosen === 'ataque' || chosen === 'ambos') &&
+      (opp.combatMods.chosenStat === 'defensa' || dualMode)
+    ) {
       if (myB.totalAttackScore > 0 && myB.totalAttackScore - oppB.totalDefenseScore <= 2000) {
         myB.totalAttackScore = Math.floor(myB.totalAttackScore / 2);
       }
@@ -882,9 +989,15 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       myB.totalAttackScore = Math.floor(myB.totalAttackScore / 2);
       myB.totalDefenseScore = Math.floor(myB.totalDefenseScore / 2);
     }
-    myB.finalScore = chosen === 'ataque' ? myB.totalAttackScore : chosen === 'defensa' ? myB.totalDefenseScore : 0;
+    if (dualMode) {
+      myB.finalScore = Math.max(0, myB.totalAttackScore + myB.totalDefenseScore + myB.buffPool);
+      if (opp.combatMods.halveEnemyScore) {
+        myB.finalScore = Math.floor(myB.finalScore / 2);
+      }
+    } else {
+      myB.finalScore = chosen === 'ataque' ? myB.totalAttackScore : chosen === 'defensa' ? myB.totalDefenseScore : 0;
+    }
     if (me.combatMods.perfectEvasion && chosen) {
-      // Velocidad de dios perfect evasion guarantees survival/victory over enemy score
       myB.finalScore = Math.max(myB.finalScore, oppB.finalScore + 1000);
     }
   };
@@ -1162,20 +1275,21 @@ function resolveCombatClash(state: MatchState): void {
   const champ0 = CHAMPIONS_BY_ID[slot0.championId];
   const champ1 = CHAMPIONS_BY_ID[slot1.championId];
 
-  // User Rule: "si quedan en empate se sacan 5 cartas mas y continua hasta que uno tenga un numero mas alto"
+  const cardsToDraw = Math.max(5, Math.min(10, state.settings?.cardsPerCombat || 5));
+
+  // Tiebreaker rule: draw cardsPerCombat more cards and continue until someone is higher
   if (b0.finalScore === b1.finalScore) {
-    // Edge case: if both deck and discard are completely empty, break tie by attacker
     if (state.elementDeck.length === 0 && state.discardPile.length === 0) {
       b0.finalScore += state.attackerIndex === 0 ? 100 : 0;
       b1.finalScore += state.attackerIndex === 1 ? 100 : 0;
     } else {
-      p0.hand.push(...drawCardsFromElementDeck(state, 5));
-      p1.hand.push(...drawCardsFromElementDeck(state, 5));
+      p0.hand.push(...drawCardsFromElementDeck(state, cardsToDraw));
+      p1.hand.push(...drawCardsFromElementDeck(state, cardsToDraw));
       state.turnPlayerIndex = state.attackerIndex;
       state.actionsTakenThisTurn = 0;
       state.consecutivePasses = 0;
       state.combatLog.push(
-        `⚡ ¡EMPATE (${b0.finalScore} vs ${b1.finalScore})! Ambos jugadores sacan 5 cartas más y el duelo continúa.`
+        `⚡ ¡EMPATE (${b0.finalScore} vs ${b1.finalScore})! Ambos jugadores sacan ${cardsToDraw} cartas más y el duelo continúa.`
       );
       return;
     }
@@ -1264,8 +1378,8 @@ function resolveCombatClash(state: MatchState): void {
   // Check Match Victory
   const p0Remaining = p0.team.filter((t) => t.alive).length;
   const p1Remaining = p1.team.filter((t) => t.alive).length;
-  if (p0Remaining === 0 || p1Remaining === 0) {
-    state.winnerPlayerIndex = p0Remaining > 0 ? 0 : 1;
+  if (p0Remaining === 0 || p1Remaining === 0 || state.mode === 'tester') {
+    state.winnerPlayerIndex = winnerIdx;
     state.phase = 'GAME_OVER';
     state.combatLog.push(`👑 ¡VICTORIA FINAL DE ${state.players[state.winnerPlayerIndex].name.toUpperCase()}!`);
   } else {
@@ -1284,6 +1398,8 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
   state.stateVersion += 1;
   const me = state.players[playerIndex];
   const opp = state.players[playerIndex === 0 ? 1 : 0];
+  const dualMode = Boolean(state.settings?.dualAttackDefense);
+  const cardsPerCombat = Math.max(5, Math.min(10, state.settings?.cardsPerCombat || 5));
 
   switch (action.type) {
     case 'SET_EXPANSIONS': {
@@ -1293,39 +1409,163 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       return state;
     }
 
+    case 'SET_MATCH_SETTINGS': {
+      if (state.phase !== 'LOBBY' || playerIndex !== 0) return prevState;
+      state.settings = structuredClone(action.settings);
+      return state;
+    }
+
     case 'SET_PLAYER_NAME': {
       const clean = action.name.trim().slice(0, 22);
       if (clean) me.name = clean;
       return state;
     }
 
+    case 'START_TESTER_COMBAT': {
+      // Tester mode: 1 single 1v1 combat vs Bot in Normal Mode (no customization), with manual champion & manual cards/cores
+      const cfg = action.config;
+      const normalSettings = createDefaultMatchSettings();
+      normalSettings.isTester = true;
+      state.mode = 'tester';
+      state.settings = normalSettings;
+      state.selectedExpansions = ['exp1', 'exp2', 'exp3', 'exp4'];
+
+      const myCid = CHAMPIONS_BY_ID[cfg.myChampionId] ? cfg.myChampionId : CHAMPIONS_CATALOG[0].id;
+      const otherChamps = CHAMPIONS_CATALOG.filter((c) => c.id !== myCid);
+      const botCid =
+        cfg.botChampionId !== 'random' && CHAMPIONS_BY_ID[cfg.botChampionId]
+          ? cfg.botChampionId
+          : otherChamps[Math.floor(Math.random() * otherChamps.length)].id;
+
+      state.players[0] = createEmptyPlayer(0, state.players[0].name || 'Tester', false);
+      state.players[1] = createEmptyPlayer(1, 'Bot Tester', true);
+
+      state.players[0].team = [
+        {
+          slotId: 'p0_tester_0',
+          championId: myCid,
+          row: 'front',
+          alive: true,
+          permAttackBonus: 0,
+          permDefenseBonus: 0,
+          permBaseAttackDelta: 0,
+          permBaseDefenseDelta: 0,
+          nextFightBuff: 0,
+          statuses: [],
+        },
+      ];
+      state.players[1].team = [
+        {
+          slotId: 'p1_tester_0',
+          championId: botCid,
+          row: 'front',
+          alive: true,
+          permAttackBonus: 0,
+          permDefenseBonus: 0,
+          permBaseAttackDelta: 0,
+          permBaseDefenseDelta: 0,
+          nextFightBuff: 0,
+          statuses: [],
+        },
+      ];
+      state.players[0].formationReady = true;
+      state.players[1].formationReady = true;
+      state.players[0].activeSlotId = 'p0_tester_0';
+      state.players[1].activeSlotId = 'p1_tester_0';
+      state.players[0].mulliganDone = true;
+      state.players[1].mulliganDone = true;
+
+      let deck = buildElementDeck(['exp1', 'exp2', 'exp3', 'exp4'], normalSettings);
+      const manualHand: ElementCard[] = [];
+      let manualCounter = 1;
+      for (const item of cfg.handItems) {
+        if (item.kind === 'core') {
+          const foundIdx = deck.findIndex((c) => c.kind === 'core' && c.coreType === item.coreType);
+          if (foundIdx >= 0) {
+            manualHand.push(deck.splice(foundIdx, 1)[0]);
+          } else {
+            manualHand.push({
+              uid: `tester_core_${item.coreType}_${manualCounter++}`,
+              kind: 'core',
+              coreType: item.coreType,
+              image: CORE_IMAGES[item.coreType],
+            });
+          }
+        } else {
+          const foundIdx = deck.findIndex((c) => c.kind === 'habilidad' && c.abilityId === item.abilityId);
+          if (foundIdx >= 0) {
+            manualHand.push(deck.splice(foundIdx, 1)[0]);
+          } else if (ABILITIES_BY_ID[item.abilityId]) {
+            manualHand.push({
+              uid: `tester_hab_${item.abilityId}_${manualCounter++}`,
+              kind: 'habilidad',
+              abilityId: item.abilityId,
+            });
+          }
+        }
+      }
+      deck = shuffleArray(deck);
+      state.elementDeck = deck;
+      state.discardPile = [];
+      state.reshuffleCount = 0;
+
+      if (cfg.fillRandomToFive && manualHand.length < 5) {
+        manualHand.push(...drawCardsFromElementDeck(state, 5 - manualHand.length));
+      } else if (manualHand.length === 0) {
+        manualHand.push(...drawCardsFromElementDeck(state, 5));
+      }
+
+      state.players[0].hand = manualHand;
+      state.players[1].hand = drawCardsFromElementDeck(state, 5);
+      state.roundNumber = 1;
+      state.attackerIndex = 0;
+      state.turnPlayerIndex = 0;
+      state.actionsTakenThisTurn = 0;
+      state.consecutivePasses = 0;
+      state.lastResolution = null;
+      state.winnerPlayerIndex = null;
+      state.phase = 'COMBAT_TURN';
+      state.combatLog = [
+        `🧪 Modo Tester iniciado (1 Combate Normal): ${CHAMPIONS_BY_ID[myCid]?.name} vs ${CHAMPIONS_BY_ID[botCid]?.name}.`,
+      ];
+      return state;
+    }
+
     case 'START_MATCH': {
       if (state.phase !== 'LOBBY') return prevState;
-      const pool = shuffleArray(
-        CHAMPIONS_CATALOG.filter((c) => state.selectedExpansions.includes(c.expansionId)).map((c) => c.id)
-      );
-      // Deal 10 random champions to each player (user rule: "se dan 10 cartas a cada uno, y de esas 10 elige 5")
-      state.players[0].dealtChampionIds = pool.slice(0, 10);
-      state.players[1].dealtChampionIds = pool.slice(10, 20);
-      state.championDeckIds = pool.slice(20);
+      const useCustomChamps =
+        state.settings?.isCustom && state.settings.customChampionIds.length >= 20;
+      const rawChampIds = useCustomChamps
+        ? Array.from(new Set(state.settings.customChampionIds)).filter((id) => Boolean(CHAMPIONS_BY_ID[id]))
+        : CHAMPIONS_CATALOG.filter((c) => state.selectedExpansions.includes(c.expansionId)).map((c) => c.id);
 
-      state.elementDeck = buildElementDeck(state.selectedExpansions);
+      const pool = shuffleArray(rawChampIds);
+      const is10v10 = Boolean(state.settings?.extended10v10);
+      const dealCount = is10v10 ? Math.min(14, Math.max(10, Math.floor(pool.length / 2))) : 10;
+      const teamSize = is10v10 ? 10 : 5;
+
+      state.players[0].dealtChampionIds = pool.slice(0, dealCount);
+      state.players[1].dealtChampionIds = pool.slice(dealCount, dealCount * 2);
+      state.championDeckIds = pool.slice(dealCount * 2);
+
+      state.elementDeck = buildElementDeck(state.selectedExpansions, state.settings);
       state.discardPile = [];
       state.reshuffleCount = 0;
       state.roundNumber = 1;
       state.attackerIndex = Math.random() < 0.5 ? 0 : 1;
       state.phase = 'DRAFT_FORMATION';
       state.combatLog = [
-        `Duelo iniciado con ${state.selectedExpansions.length} expansión(es). Cada jugador recibió 10 campeones para elegir 5.`,
+        `Duelo iniciado${state.settings?.isCustom ? ' (Personalizado)' : ''}. Elige ${teamSize} campeones para tu formación.`,
       ];
 
-      // If AI opponent, auto-build AI formation (3 front, 2 back)
+      // If AI opponent, auto-build AI formation (3+2 in 5v5, 5+5 in 10v10)
       if (state.players[1].isAi) {
-        const aiPick = state.players[1].dealtChampionIds.slice(0, 5);
+        const aiPick = state.players[1].dealtChampionIds.slice(0, teamSize);
+        const frontCap = is10v10 ? 5 : 3;
         state.players[1].team = aiPick.map((cid, idx) => ({
           slotId: `p1_slot_${idx}`,
           championId: cid,
-          row: idx < 3 ? 'front' : 'back',
+          row: idx < frontCap ? 'front' : 'back',
           alive: true,
           permAttackBonus: 0,
           permDefenseBonus: 0,
@@ -1341,13 +1581,13 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'SUBMIT_FORMATION': {
       if (state.phase !== 'DRAFT_FORMATION') return prevState;
+      const teamSize = state.settings?.extended10v10 ? 10 : 5;
       const { frontIds, backIds } = action;
       const combined = [...frontIds, ...backIds];
-      if (frontIds.length < 1 || backIds.length < 1 || combined.length !== 5) return prevState;
-      if (new Set(combined).size !== 5) return prevState;
+      if (frontIds.length < 1 || backIds.length < 1 || combined.length !== teamSize) return prevState;
+      if (new Set(combined).size !== teamSize) return prevState;
       if (!combined.every((id) => me.dealtChampionIds.includes(id))) return prevState;
 
-      // Return unchosen 5 champions to championDeckIds
       const unchosen = me.dealtChampionIds.filter((id) => !combined.includes(id));
       state.championDeckIds = shuffleArray([...state.championDeckIds, ...unchosen]);
 
@@ -1382,7 +1622,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       if (state.players[0].formationReady && state.players[1].formationReady) {
         state.phase = 'SELECT_FIGHTER';
         state.combatLog.push(
-          `¡Formaciones reveladas! Moneda inicial: ${state.players[state.attackerIndex].name} comienza como ATACANTE.`
+          `¡Formaciones listas! Moneda inicial: ${state.players[state.attackerIndex].name} juega primero.`
         );
         if (state.players[1].isAi) {
           const aiEligible = getEligibleFighterSlots(state.players[1]);
@@ -1399,9 +1639,8 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       me.activeSlotId = action.slotId;
 
       if (state.players[0].activeSlotId && state.players[1].activeSlotId) {
-        // Draw up to 5 cards (plus any kept cores from Plasma/Yun-Ro!)
         for (const p of state.players) {
-          const need = Math.max(0, 5 - p.hand.length);
+          const need = Math.max(0, cardsPerCombat - p.hand.length);
           p.hand.push(...drawCardsFromElementDeck(state, need));
           if (p.frozenMulligan) {
             p.mulliganDone = true;
@@ -1413,7 +1652,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
         }
         state.phase = 'MULLIGAN';
 
-        // AI mulligan
         if (state.players[1].isAi && !state.players[1].mulliganDone) {
           state.players[1].mulliganDone = true;
         }
@@ -1434,7 +1672,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
         const swapSet = new Set(toSwap.map((c) => c.uid));
         me.hand = me.hand.filter((c) => !swapSet.has(c.uid));
         const replacements = drawCardsFromElementDeck(state, toSwap.length);
-        // Return rewound cards to the deck and shuffle
         state.elementDeck = shuffleArray([...state.elementDeck, ...toSwap]);
         me.hand.push(...replacements);
         state.combatLog.push(`🔄 ${me.name} rebobinó ${toSwap.length} carta(s).`);
@@ -1453,7 +1690,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     }
 
     case 'CHOOSE_COMBAT_STAT': {
-      if (state.phase !== 'COMBAT_TURN') return prevState;
+      if (state.phase !== 'COMBAT_TURN' || dualMode) return prevState;
       if (me.combatMods.chosenStat !== null) return prevState;
       me.combatMods.chosenStat = action.stat;
       me.combatMods.buffTarget = action.stat;
@@ -1465,7 +1702,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'PLAY_CORE': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (me.combatMods.chosenStat === null) return prevState;
+      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       const idx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'core');
       if (idx < 0) return prevState;
       const card = me.hand[idx];
@@ -1488,7 +1725,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
       registerCorePlayedCounters(state, playerIndex, chosenType, card.coreType);
 
-      // Check Champion instant on-combo draw skills when newly satisfied
       const mySlot = me.team.find((s) => s.slotId === me.activeSlotId);
       const myChamp = mySlot ? CHAMPIONS_BY_ID[mySlot.championId] : null;
       if (myChamp && me.tableCores.length <= 6) {
@@ -1521,12 +1757,8 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     }
 
     case 'SACRIFICE_GREEN_ANNUL_RED': {
-      // Rules:
-      // 1. Only a Green (defensa) or Purple (multicore used as green) card IN HAND can eliminate an enemy Red on table.
-      //    Once a card is already on the table, it CANNOT be used to eliminate an enemy Red.
-      // 2. Both the hand card and the enemy Red disappear into the discard pile, and everything active with that Red is annulled.
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (me.combatMods.chosenStat === null) return prevState;
+      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
 
       const enemyRedIdx = opp.tableCores.findIndex(
         (c) => c.uid === action.enemyRedTableUid && c.actingAs === 'ataque'
@@ -1552,7 +1784,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
         image: annulledEnemyRed.image,
       });
 
-      // Discard any active enemy Ability cards on table that depended on Red and are no longer satisfied
       const oppPoolAfter = opp.tableCores.map((c) => c.actingAs);
       const sharedPoolAfter = [...oppPoolAfter, ...me.tableCores.map((c) => c.actingAs)];
       const remainingEnemyAbilities = [];
@@ -1596,7 +1827,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'PLAY_ABILITY': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (me.combatMods.chosenStat === null) return prevState;
+      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       const hIdx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'habilidad');
       if (hIdx < 0) return prevState;
       const card = me.hand[hIdx];
@@ -1623,7 +1854,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'DISCARD_HAND_ABILITY_FOR_BUFF': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (me.combatMods.chosenStat === null) return prevState;
+      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       const hIdx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'habilidad');
       if (hIdx < 0) return prevState;
       const [discarded] = me.hand.splice(hIdx, 1);
@@ -1636,15 +1867,16 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     }
 
     case 'SET_BUFF_TARGET': {
-      if (me.combatMods.chosenStat === null) {
+      if (!dualMode && me.combatMods.chosenStat === null) {
         me.combatMods.chosenStat = action.target;
       }
-      me.combatMods.buffTarget = me.combatMods.chosenStat;
+      me.combatMods.buffTarget = me.combatMods.chosenStat || action.target;
       return state;
     }
 
     case 'ACTIVATE_READY_COUNTER': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
+      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       if (action.counter === 'hypernova' && me.counters.hypernovaActive && me.counters.hypernovaCount >= 5) {
         me.counters.hypernovaActive = false;
         me.counters.hypernovaCount = 0;
@@ -1709,7 +1941,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       }
 
       const bothHandsEmpty = state.players[0].hand.length === 0 && state.players[1].hand.length === 0;
-      // Resolve when both players pass consecutively OR both hands are completely empty after Defender has had at least one turn
       if (state.consecutivePasses >= 2 || (bothHandsEmpty && (playerIndex !== state.attackerIndex || state.consecutivePasses >= 1))) {
         resolveCombatClash(state);
         return state;
@@ -1723,16 +1954,13 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     case 'ACKNOWLEDGE_COMBAT_RESULT': {
       if (state.phase !== 'COMBAT_RESULT') return prevState;
       state.roundNumber += 1;
-      // Alternate Attacker / Defender every combat!
       state.attackerIndex = state.attackerIndex === 0 ? 1 : 0;
       state.lastResolution = null;
 
-      // Clean temporary round draw markers
       for (const p of state.players) {
         for (const s of p.team) {
           s.statuses = s.statuses.filter((st) => !st.startsWith('drew_'));
         }
-        // Surviving champion can still be chosen or player can pick from active row
         const eligible = getEligibleFighterSlots(p);
         if (eligible.length === 1) {
           p.activeSlotId = eligible[0].slotId;
@@ -1746,10 +1974,9 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
         if (aiElig[0]) state.players[1].activeSlotId = aiElig[0].slotId;
       }
 
-      // If both players only had 1 eligible fighter in their active row, jump straight to Mulligan!
       if (state.players[0].activeSlotId && state.players[1].activeSlotId) {
         for (const p of state.players) {
-          const need = Math.max(0, 5 - p.hand.length);
+          const need = Math.max(0, cardsPerCombat - p.hand.length);
           p.hand.push(...drawCardsFromElementDeck(state, need));
           if (p.frozenMulligan) {
             p.mulliganDone = true;
@@ -1770,7 +1997,7 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
       }
 
       state.combatLog.push(
-        `⚔️ Preparando Combate #${state.roundNumber}. Ahora ${state.players[state.attackerIndex].name} es ATACANTE.`
+        `⚔️ Preparando Combate #${state.roundNumber}. Ahora ${state.players[state.attackerIndex].name} juega primero.`
       );
       return state;
     }
@@ -1778,10 +2005,11 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     case 'REMATCH': {
       const fresh = createInitialMatchState({
         roomCode: state.roomCode,
-        mode: state.mode,
+        mode: state.mode === 'tester' ? 'ai' : state.mode,
         hostName: state.players[0].name,
         guestName: state.players[1].name,
         expansions: state.selectedExpansions,
+        settings: state.mode === 'tester' ? createDefaultMatchSettings() : state.settings,
       });
       fresh.stateVersion = state.stateVersion + 1;
       return applyPlayerAction(fresh, 0, { type: 'START_MATCH' });
@@ -1790,12 +2018,13 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 }
 
 /**
- * Tactical AI decision maker for solo practice mode ('ai')
+ * Tactical AI decision maker for solo / custom / tester modes
  */
 export function computeAiNextAction(state: MatchState): PlayerAction | null {
   const ai = state.players[1];
   const human = state.players[0];
   if (!ai.isAi) return null;
+  const dualMode = Boolean(state.settings?.dualAttackDefense);
 
   if (state.phase === 'SELECT_FIGHTER' && !ai.activeSlotId) {
     const elig = getEligibleFighterSlots(ai);
@@ -1810,8 +2039,8 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
     const slot = ai.team.find((s) => s.slotId === ai.activeSlotId);
     const champ = slot ? CHAMPIONS_BY_ID[slot.championId] : null;
 
-    // 0. Choose single combat stat (Ataque or Defensa) based on dealt hand & champion bases
-    if (ai.combatMods.chosenStat === null) {
+    // 0. Choose single combat stat unless Dual Attack+Defense mode is active
+    if (!dualMode && ai.combatMods.chosenStat === null) {
       const reds = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'ataque').length;
       const greens = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'defensa').length;
       const purples = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'multicore').length;
@@ -1832,7 +2061,7 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
     if (
       humanRed &&
       aiGreenHand &&
-      (chosenStat === 'ataque' || human.combatMods.chosenStat === 'ataque' || human.tableCores.length >= 2)
+      (!dualMode && (chosenStat === 'ataque' || human.combatMods.chosenStat === 'ataque' || human.tableCores.length >= 2))
     ) {
       return {
         type: 'SACRIFICE_GREEN_ANNUL_RED',
@@ -1848,7 +2077,7 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
       }
     }
 
-    // 3. Play useful Cores from hand (avoid wasting a Green core on table if playing Ataque unless needed for a combo)
+    // 3. Play useful Cores from hand
     const neededComboCores = new Set<CoreType>();
     if (champ) {
       for (const sk of champ.skills) {
@@ -1864,10 +2093,10 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
 
     const nextCore = ai.hand.find((c) => {
       if (c.kind !== 'core') return false;
+      if (dualMode) return true;
       if (c.coreType === 'multicore') return true;
       if (c.coreType === chosenStat) return true;
       if (neededComboCores.has(c.coreType)) return true;
-      // Save unused Green in hand if playing Ataque (in case human plays Red later); other neutral cores can be played
       if (c.coreType === 'defensa' && chosenStat === 'ataque') return false;
       if (c.coreType === 'ataque' && chosenStat === 'defensa') return false;
       return true;
@@ -1876,12 +2105,13 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
     if (nextCore && nextCore.kind === 'core') {
       let actingAs: CoreType = nextCore.coreType;
       if (nextCore.coreType === 'multicore') {
-        // Use Morada as Morada if a skill specifically needs 'multicore' and none is on table yet; otherwise boost chosenStat!
         const alreadyHasPurple = ai.tableCores.some((tc) => tc.actingAs === 'multicore');
         if (neededComboCores.has('multicore') && !alreadyHasPurple) {
           actingAs = 'multicore';
+        } else if (dualMode) {
+          actingAs = champ && champ.baseDefense > champ.baseAttack ? 'defensa' : 'ataque';
         } else {
-          actingAs = chosenStat;
+          actingAs = chosenStat || 'ataque';
         }
       }
       return { type: 'PLAY_CORE', cardUid: nextCore.uid, actingAs };

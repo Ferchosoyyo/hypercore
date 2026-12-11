@@ -51,7 +51,7 @@ export type ElementCard = DeckCoreCard | DeckAbilityCard;
 export interface PlayedCore {
   uid: string;
   coreType: CoreType;
-  /** When coreType === 'multicore', player picks which core it acts as (or 'multicore' wildcard) */
+  /** Chosen color/element when playing a Multicore (defaults to coreType for standard cores) */
   actingAs: CoreType;
   image: string;
 }
@@ -59,7 +59,6 @@ export interface PlayedCore {
 export interface PlayedAbility {
   uid: string;
   abilityId: string;
-  /** Optional chosen target or choice metadata */
   choiceMeta?: string;
 }
 
@@ -68,37 +67,30 @@ export interface TeamChampionSlot {
   championId: string;
   row: 'front' | 'back';
   alive: boolean;
-  /** Permanent bonus attack accumulated via Grito de guerra or permanent buffs */
+  /** Permanent modifications applied to this champion across fights (e.g. Grito de guerra, Sonata del alba) */
   permAttackBonus: number;
   permDefenseBonus: number;
   permBaseAttackDelta: number;
   permBaseDefenseDelta: number;
-  /** Sonata del alba or single-fight team buff remaining */
+  /** One-fight buff granted by effects like Sonata del alba / Flor de loto */
   nextFightBuff: number;
-  /** Poison / bleed / burn / status effects */
+  /** Status tags on this slot ('inmunidad', etc.) */
   statuses: string[];
 }
 
 export interface PersistentCounters {
-  /** Hypernova: 5 [inteligencia] by owner -> +8000 damage once ready (resets on deck reshuffle) */
   hypernovaActive: boolean;
   hypernovaCount: number;
-  /** Arborificación: 5 [defensa] played by opponent -> eliminate 1 enemy champion (resets on deck reshuffle) */
   arborificacionActive: boolean;
   arborificacionCount: number;
-  /** Velocidad de dios: 5 [velocidad] by owner -> perfect evasion for 1 combat */
   velocidadDiosActive: boolean;
   velocidadDiosCount: number;
-  /** Chiveo / magia chivética: 4 [multicore] by both players -> halve enemy active score for 1 combat */
   chiveoActive: boolean;
   chiveoCount: number;
-  /** Quemadura (from Erupción): -1500 defense to all champions until player puts 3 [velocidad] on table */
   quemaduraActive: boolean;
   quemaduraCureVelocityCount: number;
-  /** Sonata del alba tracker: cores collected across game */
   sonataActive: boolean;
   sonataSeenCores: CoreType[];
-  /** Señuelo decoy protecting 1 champion from elimination */
   senueloCount: number;
 }
 
@@ -108,9 +100,9 @@ export interface CombatModifiers {
   bonusBuff: number;
   baseAttackDelta: number;
   baseDefenseDelta: number;
-  /** Single stat chosen by the player to activate for this combat ('ataque' or 'defensa', null until chosen) */
+  /** Single stat chosen by the player to activate for this combat ('ataque' or 'defensa', null until chosen). Ignored when dualAttackDefense is enabled. */
   chosenStat: 'ataque' | 'defensa' | null;
-  /** 'ataque' | 'defensa': which pool the player directs their Buff points into (mirrors chosenStat) */
+  /** 'ataque' | 'defensa': which pool the player directs their Buff points into */
   buffTarget: 'ataque' | 'defensa';
   /** Number of enemy red cores annulled this combat (triggers Cortar combo) */
   combosInterrupted: number;
@@ -135,9 +127,9 @@ export interface PlayerMatchState {
   index: 0 | 1;
   name: string;
   isAi?: boolean;
-  /** 10 champions dealt at match start */
+  /** Champions dealt at match start (10 normally) */
   dealtChampionIds: string[];
-  /** 5 chosen champions arranged in front & back rows */
+  /** Chosen champions arranged in front & back rows (5 in normal mode, 10 in extended 10v10 mode) */
   team: TeamChampionSlot[];
   formationReady: boolean;
   /** Selected slotId for current 1v1 duel */
@@ -162,8 +154,42 @@ export type MatchPhase =
   | 'COMBAT_RESULT'
   | 'GAME_OVER';
 
+/** Customizable Match Rules (Normal vs Custom vs Tester) */
+export interface MatchSettings {
+  isCustom: boolean;
+  isTester?: boolean;
+  /** Optional custom list of >= 20 champion IDs (if empty/null, uses all champions from selectedExpansions) */
+  customChampionIds: string[];
+  /** 'all' = all abilities from selectedExpansions, 'none' = 0 ability cards in deck, 'count' = random N abilities, 'custom' = exact customAbilityIds */
+  abilityMode: 'all' | 'none' | 'count' | 'custom';
+  abilityCount: number;
+  customAbilityIds: string[];
+  /** false = 5 vs 5 champions (dealt 10, pick 5); true = Extended 10 vs 10 champions (dealt 10, arrange all 10) */
+  extended10v10: boolean;
+  /** Cards drawn at the start of each combat (and tiebreaker): 5 to 10 (default 5) */
+  cardsPerCombat: number;
+  /** false = Normal (pick ONLY Attack OR Defense); true = Attack & Defense active simultaneously and summed together */
+  dualAttackDefense: boolean;
+}
+
+export interface TesterSetupConfig {
+  myChampionId: string;
+  botChampionId: string | 'random';
+  handItems: ({ kind: 'core'; coreType: CoreType } | { kind: 'habilidad'; abilityId: string })[];
+  fillRandomToFive: boolean;
+}
+
+export interface ActivatedSkillEntry {
+  source: string;
+  text: string;
+  effectSummary: string;
+  activations: number;
+  tier?: 1 | 2 | 3;
+  abilityUid?: string;
+}
+
 export interface CombatBreakdown {
-  stance: 'ataque' | 'defensa' | null;
+  stance: 'ataque' | 'defensa' | 'ambos' | null;
   effectiveBaseAttack: number;
   effectiveBaseDefense: number;
   redActivations: number;
@@ -176,7 +202,11 @@ export interface CombatBreakdown {
   totalAttackScore: number;
   totalDefenseScore: number;
   finalScore: number;
-  activatedSkills: { source: string; text: string; effectSummary: string }[];
+  /** Activation count (0, 1, 2, 3...) for each of the active champion's 3 tiers */
+  championTierCounts: Record<1 | 2 | 3, number>;
+  /** Activation count (0, 1, 2, 3...) for each PlayedAbility uid on this player's table */
+  tableAbilityCounts: Record<string, number>;
+  activatedSkills: ActivatedSkillEntry[];
 }
 
 export interface CombatResolutionSummary {
@@ -194,8 +224,9 @@ export interface CombatResolutionSummary {
 
 export interface MatchState {
   roomCode: string;
-  mode: 'multiplayer' | 'ai';
+  mode: 'multiplayer' | 'ai' | 'tester';
   selectedExpansions: ExpansionId[];
+  settings: MatchSettings;
   phase: MatchPhase;
   roundNumber: number;
   /** Which player is Attacker (goes first) in the current combat; alternates every combat */
@@ -206,9 +237,9 @@ export interface MatchState {
   actionsTakenThisTurn: number;
   /** Increments when a player ends turn with 0 cards played; 2 consecutive 0-play turns ends combat */
   consecutivePasses: number;
-  /** Remaining unused champions in the Champion Deck (for extra summons like Ritual Oscuro) */
+  /** Remaining unused champions in the Champion Deck */
   championDeckIds: string[];
-  /** Main Element Deck (125 cores + 1 copy of each ability from chosen expansions) */
+  /** Main Element Deck (125 cores + configured abilities) */
   elementDeck: ElementCard[];
   discardPile: ElementCard[];
   reshuffleCount: number;
@@ -221,8 +252,10 @@ export interface MatchState {
 
 export type PlayerAction =
   | { type: 'SET_EXPANSIONS'; expansions: ExpansionId[] }
+  | { type: 'SET_MATCH_SETTINGS'; settings: MatchSettings }
   | { type: 'SET_PLAYER_NAME'; name: string }
   | { type: 'START_MATCH' }
+  | { type: 'START_TESTER_COMBAT'; config: TesterSetupConfig }
   | {
       type: 'SUBMIT_FORMATION';
       frontIds: string[];
