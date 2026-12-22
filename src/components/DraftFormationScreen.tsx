@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Flame, Search, Shield, Swords, Trash2, Wand2 } from 'lucide-react';
+import { CheckCircle2, Flame, Search, Shield, Shuffle, Swords, Trash2, Wand2 } from 'lucide-react';
 import { CHAMPIONS_BY_ID } from '../data/catalog';
 import type { PlayerMatchState } from '../types/game';
 import type { InspectTarget } from './CardInspectModal';
@@ -64,6 +64,18 @@ export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
     setBackIds(top.slice(defaultFrontCount, teamSize));
   };
 
+  const handleRandomPick = () => {
+    if (me.formationReady) return;
+    const pool = [...me.dealtChampionIds];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const picked = pool.slice(0, teamSize);
+    setFrontIds(picked.slice(0, defaultFrontCount));
+    setBackIds(picked.slice(defaultFrontCount, teamSize));
+  };
+
   const renderMedallionChip = (cid: string, row: 'front' | 'back') => {
     const ch = CHAMPIONS_BY_ID[cid];
     if (!ch) return null;
@@ -117,6 +129,14 @@ export const DraftFormationScreen: React.FC<DraftFormationScreenProps> = ({
               <>
                 <button type="button" className="btn btn-sm" onClick={handleAutoPick}>
                   <Wand2 size={14} aria-hidden="true" /> Auto {defaultFrontCount}+{teamSize - defaultFrontCount}
+                </button>
+                <button
+                  id="btn-random-pick"
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  onClick={handleRandomPick}
+                >
+                  <Shuffle size={14} aria-hidden="true" /> Elegir {teamSize} al azar
                 </button>
                 {totalSelected > 0 && (
                   <button

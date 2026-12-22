@@ -38,6 +38,7 @@ export function createDefaultMatchSettings(): MatchSettings {
     extended10v10: false,
     cardsPerCombat: 5,
     dualAttackDefense: false,
+    turnTimerSeconds: 60,
   };
 }
 
@@ -608,7 +609,7 @@ function parsePassiveSkillText(
     }
   }
 
-  if (lower.includes('aumento en ambas bases')) {
+  if (lower.includes('aumento en ambas bases') || lower.includes('valor base en [ataque] y [defensa]')) {
     const m = text.match(/\+(\d+)/);
     const amt = (m ? parseInt(m[1], 10) : 1500) * activations;
     res.baseAttackDelta += amt;
@@ -657,6 +658,14 @@ function parsePassiveSkillText(
       res.addBuff += amt;
       res.summaryParts.push(`+${amt} Buff`);
     }
+  }
+
+  // Negative Buff (e.g. Horaji -600 de Buff)
+  const negBuffMatches = [...stripped.matchAll(/-\s*(\d+)\s*(?:de\s+)?buff/gi)];
+  for (const nb of negBuffMatches) {
+    const amt = parseInt(nb[1], 10) * activations;
+    res.addBuff -= amt;
+    res.summaryParts.push(`-${amt} Buff`);
   }
 
   // Drain / Absorb / Debuff enemy
@@ -1731,15 +1740,19 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
         const pool = me.tableCores.map((c) => c.actingAs);
         for (const sk of myChamp.skills) {
           const low = sk.text.toLowerCase();
-          if (
-            (low.includes('roba 1 carta del mazo') || low.includes('roba una carta al mazo') || low.includes('roba 2 cartas')) &&
-            !mySlot!.statuses.includes(`drew_t${sk.tier}_r${state.roundNumber}`) &&
-            countComboActivations(pool, sk.cores) > 0
-          ) {
-            const qty = low.includes('2 cartas') || low.includes('2 cores') ? 2 : 1;
-            me.hand.push(...drawCardsFromElementDeck(state, qty));
-            mySlot!.statuses.push(`drew_t${sk.tier}_r${state.roundNumber}`);
-            state.combatLog.push(`🃏 Habilidad de ${myChamp.name}: ${me.name} robó ${qty} carta(s).`);
+          if (low.includes('roba 1 carta del mazo') || low.includes('roba una carta al mazo') || low.includes('roba 2 cartas')) {
+            const totalActs = countComboActivations(pool, sk.cores);
+            const prefix = `drew_t${sk.tier}_r${state.roundNumber}_`;
+            const prevDraws = mySlot!.statuses.filter((s) => s.startsWith(prefix)).length;
+            if (totalActs > prevDraws) {
+              const qty = low.includes('2 cartas') || low.includes('2 cores') ? 2 : 1;
+              const newDraws = totalActs - prevDraws;
+              me.hand.push(...drawCardsFromElementDeck(state, qty * newDraws));
+              for (let k = prevDraws + 1; k <= totalActs; k++) {
+                mySlot!.statuses.push(`${prefix}${k}`);
+              }
+              state.combatLog.push(`🃏 Habilidad de ${myChamp.name}: ${me.name} robó ${qty * newDraws} carta(s).`);
+            }
           }
         }
       }

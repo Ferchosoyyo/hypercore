@@ -259,6 +259,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 {st?.dualAttackDefense ? '🔥+🍃 Ataque y Defensa sumados' : '🔥/🍃 Una sola estadística'}
               </span>
               <span className="badge-chip">
+                {(st?.turnTimerSeconds ?? 60) === 0 ? '⏳ Tiempo libre' : `⏱️ ${st?.turnTimerSeconds ?? 60}s por turno`}
+              </span>
+              <span className="badge-chip">
                 {st?.isCustom && st.abilityMode === 'none'
                   ? 'Sin cartas de Habilidad'
                   : st?.isCustom && st.abilityMode === 'count'
@@ -621,6 +624,73 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     <span>9</span>
                     <span>10 cartas</span>
                   </div>
+                </div>
+
+                <div style={{ borderTop: '1px solid hsl(32 18% 22%)', paddingTop: '0.65rem', marginTop: '0.2rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <span className="field-label" style={{ margin: 0 }}>Temporizador por Turno</span>
+                    <strong style={{ color: 'var(--gold-bright)', fontSize: '0.9rem' }}>
+                      {(customSettings.turnTimerSeconds ?? 60) === 0
+                        ? 'Tiempo libre'
+                        : `${customSettings.turnTimerSeconds ?? 60} segundos`}
+                    </strong>
+                  </div>
+                  <label className="custom-toggle-row" style={{ marginTop: '0.45rem' }}>
+                    <input
+                      id="chk-free-time"
+                      type="checkbox"
+                      checked={(customSettings.turnTimerSeconds ?? 60) === 0}
+                      onChange={(e) =>
+                        onChangeCustomSettings({
+                          ...customSettings,
+                          isCustom: true,
+                          turnTimerSeconds: e.target.checked ? 0 : 60,
+                        })
+                      }
+                    />
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-sand)' }}>
+                      <strong style={{ color: 'var(--text-ivory)' }}>Tiempo libre</strong> (sin límite por turno)
+                    </span>
+                  </label>
+                  {(customSettings.turnTimerSeconds ?? 60) > 0 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                      <input
+                        id="input-turn-timer"
+                        type="number"
+                        min={10}
+                        max={600}
+                        step={5}
+                        className="text-input"
+                        style={{ inlineSize: '5.5rem', padding: '0.32rem 0.5rem', fontSize: '0.86rem' }}
+                        value={customSettings.turnTimerSeconds ?? 60}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          onChangeCustomSettings({
+                            ...customSettings,
+                            isCustom: true,
+                            turnTimerSeconds: Number.isFinite(raw) && raw > 0 ? raw : 10,
+                          });
+                        }}
+                        onBlur={(e) => {
+                          const v = Math.max(10, Math.min(600, Number(e.target.value) || 60));
+                          onChangeCustomSettings({ ...customSettings, isCustom: true, turnTimerSeconds: v });
+                        }}
+                      />
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-sand)' }}>seg</span>
+                      {[30, 60, 90, 120].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          className={`picker-chip ${(customSettings.turnTimerSeconds ?? 60) === sec ? 'selected' : ''}`}
+                          onClick={() =>
+                            onChangeCustomSettings({ ...customSettings, isCustom: true, turnTimerSeconds: sec })
+                          }
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Abilities configuration */}

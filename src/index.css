@@ -1448,6 +1448,30 @@ progress {
   color: var(--text-sand);
 }
 
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  letter-spacing: 0.03em;
+}
+
+.role-badge.attacker {
+  background: hsl(4 55% 20%);
+  border-color: hsl(4 78% 55%);
+  color: hsl(8 90% 84%);
+}
+
+.role-badge.defender {
+  background: hsl(196 50% 18%);
+  border-color: hsl(196 72% 54%);
+  color: hsl(195 90% 84%);
+}
+
 /* Base Stat Chips with Numeric Multi-Activation Orb ("2", "3"...) directly on Base */
 .hero-bases-cluster {
   display: flex;

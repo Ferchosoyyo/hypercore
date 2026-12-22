@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, LayoutGrid, LogOut, ScrollText, Wifi, WifiOff } from 'lucide-react';
+import { BookOpen, Bug, LayoutGrid, LogOut, ScrollText, Wifi, WifiOff } from 'lucide-react';
 import { assetUrl } from './assetUrl';
 import { IntroSplash } from './components/IntroSplash';
 import { ChangelogModal } from './components/ChangelogModal';
+import { BugReportModal } from './components/BugReportModal';
 import { LobbyScreen } from './components/LobbyScreen';
 import { DraftFormationScreen } from './components/DraftFormationScreen';
 import { BattleArenaScreen } from './components/BattleArenaScreen';
@@ -82,6 +83,7 @@ export default function App() {
   const [inspect, setInspect] = useState<InspectTarget | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
   const [emojiToast, setEmojiToast] = useState<string | null>(null);
 
   const roomRef = useRef<MultiplayerRoom<MatchState, PlayerAction> | null>(null);
@@ -407,6 +409,15 @@ export default function App() {
               </span>
             </>
           )}
+          <button
+            id="btn-open-bug-report"
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setBugReportOpen(true)}
+            title="Reportar un error a saiateam99@gmail.com"
+          >
+            <Bug size={15} aria-hidden /> Reportar
+          </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChangelogOpen(true)}>
             <ScrollText size={15} aria-hidden /> Novedades
           </button>
@@ -479,14 +490,12 @@ export default function App() {
           onAction={dispatch}
           onInspect={setInspect}
           onExitToLobby={leaveRoom}
-          onSendEmoji={
-            role === 'host' || role === 'guest'
-              ? (emoji) => {
-                  roomRef.current?.sendEmoji(emoji);
-                  showEmoji(`Tú: ${emoji}`);
-                }
-              : undefined
-          }
+          onSendEmoji={(emoji) => {
+            if (role === 'host' || role === 'guest') {
+              roomRef.current?.sendEmoji(emoji);
+            }
+            showEmoji(`Tú: ${emoji}`);
+          }}
         />
       )}
 
@@ -497,6 +506,11 @@ export default function App() {
       )}
 
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
+      <BugReportModal
+        open={bugReportOpen}
+        onClose={() => setBugReportOpen(false)}
+        contextSummary={`Modo: ${role} · Fase: ${phase} · Ronda: ${match?.roundNumber ?? '-'} · Pantalla: ${typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : '-'}`}
+      />
       <CardInspectModal target={inspect} onClose={() => setInspect(null)} />
       <CatalogGalleryModal open={galleryOpen} onClose={() => setGalleryOpen(false)} onInspect={setInspect} />
       <RulesGuideModal open={rulesOpen} onClose={() => setRulesOpen(false)} />

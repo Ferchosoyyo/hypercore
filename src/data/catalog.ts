@@ -202,7 +202,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "ataque"
+          "velocidad"
         ],
         "text": "+1400 de Daño"
       },
@@ -248,7 +248,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "defensa",
           "inteligencia"
         ],
-        "text": "+1700 de Daño +800 de Buff"
+        "text": "+1700 de Daño."
       },
       {
         "tier": 3,
@@ -274,7 +274,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "multicore"
+          "ataque"
         ],
         "text": "+1500 de Defensa"
       },
@@ -284,7 +284,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "ataque",
           "velocidad"
         ],
-        "text": "+300 Critico por [inteligencia] en mesa Hab, [velocidad] o [inteligencia] (X2) / [ataque] o [defensa] (X3) / [multicore] o [multicore] (X4)"
+        "text": "+300 de Daño por [inteligencia] en mesa. Saca 1 carta extra del mazo: [velocidad] o [inteligencia] (X2) / [defensa] o [ataque] (X3) / [multicore] o Core oscuro (X4)."
       },
       {
         "tier": 3,
@@ -392,7 +392,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "ataque",
           "multicore"
         ],
-        "text": "+2000 de Buff por [multicore] en mesa"
+        "text": "+2000 de Buff por [multicore] o Core oscuro en mesa."
       },
       {
         "tier": 3,
@@ -437,7 +437,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "inteligencia",
           "defensa"
         ],
-        "text": "Roba y conserva una carta del mazo ganando Daño según su tipo. Hab, [velocidad], [inteligencia] o [defensa] +1500 [ataque] o [multicore] +2200"
+        "text": "Saca 1 carta extra del mazo y gana Daño: Hab, [velocidad] o [inteligencia] +1500 / [ataque] o [multicore] +2000 / Core oscuro +3000."
       }
     ]
   },
@@ -572,14 +572,14 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "inteligencia",
           "multicore"
         ],
-        "text": "Anula un [velocidad] rival +1400 de Buff"
+        "text": "Anula una habilidad rival y obtiene +1400 de Buff."
       },
       {
         "tier": 3,
         "cores": [
-          "ataque",
           "inteligencia",
-          "ataque"
+          "ataque",
+          "inteligencia"
         ],
         "text": "Desgarre Lunar: +500 de Buff por [velocidad] en pila de descarte, si acumula 10 gana +1000 de Buff extra."
       }
@@ -653,7 +653,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "multicore",
           "defensa"
         ],
-        "text": "Inmunidad a estados alterados +2000 de Defensa"
+        "text": "Inmunidad a todos los estados alterados."
       }
     ]
   },
@@ -680,7 +680,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "defensa",
           "velocidad"
         ],
-        "text": "+800 de Defensa por [defensa] en mesa"
+        "text": "+1200 de Daño por [defensa] en mesa."
       },
       {
         "tier": 3,
@@ -716,7 +716,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "velocidad",
           "multicore"
         ],
-        "text": "+1200 de Buff por cada [velocidad] en mesa"
+        "text": "+1300 de Daño por cada [ataque] en tu mesa."
       },
       {
         "tier": 3,
@@ -742,7 +742,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "velocidad"
+          "ataque"
         ],
         "text": "+1500 de Daño"
       },
@@ -814,7 +814,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "ataque"
+          "velocidad"
         ],
         "text": "+1500 de Defensa"
       },
@@ -1076,7 +1076,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "velocidad",
           "multicore"
         ],
-        "text": "+600 Critico por [defensa] en mesa"
+        "text": "+600 Critico por [inteligencia] en mesa. Saca 1 carta extra del mazo (X2/X3/X4)."
       },
       {
         "tier": 3,
@@ -1085,7 +1085,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "defensa",
           "multicore"
         ],
-        "text": "Mimetismo: Copia habilidades rivales +1000 de Buff"
+        "text": "Mimetismo: Puede cambiar el color de sus [multicore] en mesa para utilizar habilidades rivales."
       }
     ]
   },
@@ -1112,7 +1112,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "inteligencia",
           "multicore"
         ],
-        "text": "Refleja el Daño causado por [ataque] rival +700 Buff"
+        "text": "Anula el Daño Base causado por [ataque] rival +700 Buff."
       },
       {
         "tier": 3,
@@ -1148,7 +1148,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "defensa",
           "inteligencia"
         ],
-        "text": "Refleja el Daño causado por [ataque] rival"
+        "text": "Anula el Daño Base causado por [ataque] rival."
       },
       {
         "tier": 3,
@@ -1226,7 +1226,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
         "tier": 3,
         "cores": [
           "inteligencia",
-          "velocidad",
+          "defensa",
           "defensa"
         ],
         "text": "Velocidad de Dios: Se activa cuando el jugador acumule 5 [velocidad]."
@@ -1328,7 +1328,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "multicore",
           "inteligencia"
         ],
-        "text": "+400 Critico por [ataque] en mesa"
+        "text": "+400 de Daño por [ataque] en mesa. Saca 1 carta extra del mazo: [velocidad] o [inteligencia] (X2) / [defensa] o [ataque] (X3) / [multicore] o Core oscuro (X4)."
       },
       {
         "tier": 3,
@@ -1436,7 +1436,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "ataque",
           "defensa"
         ],
-        "text": "Anula un [velocidad] rival +1300 Daño"
+        "text": "Anula un Core rival y obtiene +1300 de Daño."
       },
       {
         "tier": 3,
@@ -1498,7 +1498,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "inteligencia"
+          "velocidad"
         ],
         "text": "+1200 de Buff"
       },
@@ -1616,7 +1616,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "inteligencia",
           "velocidad"
         ],
-        "text": "+1500 de Buff por cada [velocidad] en mesa"
+        "text": "+1300 de Defensa por [velocidad] en mesa."
       },
       {
         "tier": 3,
@@ -1652,7 +1652,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "velocidad",
           "multicore"
         ],
-        "text": "+1700 de Buff por [ataque] en mesa"
+        "text": "+1700 de Daño por [ataque] en mesa."
       },
       {
         "tier": 3,
@@ -1714,6 +1714,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
+          "defensa",
           "defensa"
         ],
         "text": "+1300 de Defensa"
@@ -1721,7 +1722,6 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 2,
         "cores": [
-          "multicore",
           "multicore"
         ],
         "text": "+2000 de Buff"
@@ -1760,7 +1760,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "inteligencia",
           "inteligencia"
         ],
-        "text": "+1400 de Buff por [inteligencia] en mesa"
+        "text": "+1200 de Daño por [inteligencia] en mesa."
       },
       {
         "tier": 3,
@@ -1832,7 +1832,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "defensa",
           "velocidad"
         ],
-        "text": "Anula un [velocidad] rival +1700 de Buff"
+        "text": "Anula un Core rival y obtiene +1700 de Buff."
       },
       {
         "tier": 3,
@@ -1894,7 +1894,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "defensa"
+          "ataque"
         ],
         "text": "+1600 de Daño"
       },
@@ -1911,7 +1911,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
         "cores": [
           "multicore",
           "ataque",
-          "defensa"
+          "multicore"
         ],
         "text": "Onda Expansiva: Gana +600 de Daño por cada carta sobrante de la mano acumulada boca abajo durante el juego."
       }
@@ -1949,7 +1949,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "ataque",
           "velocidad"
         ],
-        "text": "Prestidigitación / 4 Intentos 3500 Buff al adivinar"
+        "text": "El jugador busca 4 cartas del mazo (una oculta). El rival intenta adivinarla; si falla, el jugador gana +3500 de Daño."
       }
     ]
   },
@@ -2038,7 +2038,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "velocidad"
+          "defensa"
         ],
         "text": "+1000 de Defensa"
       },
@@ -2127,7 +2127,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
         "cores": [
           "velocidad",
           "velocidad",
-          "velocidad"
+          "ataque"
         ],
         "text": "Daga veloz: -2000 Debuff a un enemigo en la retaguardia y gana +1600 de Daño."
       }
@@ -2146,14 +2146,14 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "multicore"
+          "inteligencia"
         ],
         "text": "+1700 de Daño"
       },
       {
         "tier": 2,
         "cores": [
-          "inteligencia",
+          "multicore",
           "defensa"
         ],
         "text": "Roba 2 cartas del mazo +1200 de Buff"
@@ -2218,7 +2218,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "ataque"
+          "velocidad"
         ],
         "text": "+1600 de Daño"
       },
@@ -2237,7 +2237,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "defensa",
           "inteligencia"
         ],
-        "text": "+1000 de Daño por [defensa] en mesa"
+        "text": "+1000 de Daño por [velocidad] en mesa."
       }
     ]
   },
@@ -2408,7 +2408,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "velocidad",
           "multicore"
         ],
-        "text": "+1500 de Buff y conserva hasta 3 Cores no utilizados para el siguiente combate"
+        "text": "Conserva tus cartas no utilizadas para la siguiente mano."
       },
       {
         "tier": 3,
@@ -2480,7 +2480,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "ataque",
           "ataque"
         ],
-        "text": "+1700 de Daño +600 de Buff"
+        "text": "+1700 de Daño y -600 de Buff."
       },
       {
         "tier": 3,
@@ -2594,8 +2594,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
         "tier": 3,
         "cores": [
           "velocidad",
-          "ataque",
-          "defensa"
+          "ataque"
         ],
         "text": "+1800 de Daño por cada habilidad activa del rival."
       }
@@ -2633,7 +2632,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
           "ataque",
           "defensa"
         ],
-        "text": "+2000 de Defensa por [velocidad] en mesa"
+        "text": "+2000 de Defensa por [defensa] en mesa."
       }
     ]
   },
@@ -2650,14 +2649,14 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "velocidad"
+          "inteligencia"
         ],
         "text": "+1400 de Daño"
       },
       {
         "tier": 2,
         "cores": [
-          "inteligencia",
+          "velocidad",
           "defensa"
         ],
         "text": "+1900 de Buff +800 de Daño Base"
@@ -2794,7 +2793,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 1,
         "cores": [
-          "multicore"
+          "inteligencia"
         ],
         "text": "+500 de Daño Base"
       },
@@ -2837,8 +2836,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
       {
         "tier": 2,
         "cores": [
-          "defensa",
-          "multicore"
+          "defensa"
         ],
         "text": "+500 de Defensa Base +1800 de Buff"
       },
@@ -2846,8 +2844,7 @@ const RAW_CHAMPIONS: ChampionCardDef[] = [
         "tier": 3,
         "cores": [
           "multicore",
-          "ataque",
-          "multicore"
+          "ataque"
         ],
         "text": "Rompe escudo +3000 de Daño"
       }
@@ -2945,7 +2942,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "id": "exp1_hab_05",
     "expansionId": "exp1",
     "cardType": "habilidad",
-    "name": "AHUYENTADOR DE ESPIRITUS",
+    "name": "AHUYENTADOR DE ESPÍRITUS",
     "editionNumber": "37/40",
     "image": "/cards/exp1/habilidades/exp1_hab_05.webp",
     "cores": [
@@ -3032,13 +3029,14 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "id": "exp1_hab_12",
     "expansionId": "exp1",
     "cardType": "habilidad",
-    "name": "PRETIDIGITACIÓN",
+    "name": "PRESTIDIGITACIÓN",
     "editionNumber": "24/40",
     "image": "/cards/exp1/habilidades/exp1_hab_12.webp",
     "cores": [
+      "inteligencia",
       "inteligencia"
     ],
-    "text": "El jugador tendrá 2 intentos para adivinar que tipo de core es la próxima carta por salir del mazo, si acierta 1 gana +5000 de Daño si no acierta puede conservar las 2 cartas."
+    "text": "Saca 2 cartas del mazo. Tu rival las ve y debes adivinar su color. Si acierta: descarta ambas y gana +5000 de Daño."
   },
   {
     "id": "exp1_hab_13",
@@ -3125,9 +3123,9 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "editionNumber": "31/40",
     "image": "/cards/exp1/habilidades/exp1_hab_19.webp",
     "cores": [
-      "defensa",
-      "velocidad",
-      "multicore"
+      "inteligencia",
+      "multicore",
+      "defensa"
     ],
     "text": "Cuando el enemigo acumule 5 [defensa] durante el juego podras escoger uno de sus campeones para inhabilitarlo del juego (Se puede interrumpir al no completar la acumulación si se rebarajea el mazo)."
   },
@@ -3154,7 +3152,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "cores": [
       "multicore"
     ],
-    "text": "Anula un core [multicore] del enemigo, al hacerlo el jugador gana +1800 de Buff."
+    "text": "Anula un Core [multicore] o Core oscuro del enemigo. Al hacerlo, el jugador gana +1800 de Buff."
   },
   {
     "id": "exp2_hab_02",
@@ -3227,7 +3225,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "editionNumber": "23/40",
     "image": "/cards/exp2/habilidades/exp2_hab_07.webp",
     "cores": [],
-    "text": "Desecha tu mano completa más esta carta, baraja la pila de descarte y saca una nueva mano de 6 cartas de la misma pila."
+    "text": "Solo si es la primera carta jugada en mesa: deshace la mano y saca 5 nuevas cartas (la mano nueva no puede rebobinarse)."
   },
   {
     "id": "exp2_hab_08",
@@ -3266,7 +3264,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
       "ataque",
       "ataque"
     ],
-    "text": "Te permite rotar los campeones de retaguardia a frontal o viceversa durante el juego."
+    "text": "Cambia a tu campeón actual por otro de tu equipo sin alterar la formación. Puede usarse en tu formación o en la del rival."
   },
   {
     "id": "exp2_hab_11",
@@ -3280,7 +3278,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
       "multicore",
       "velocidad"
     ],
-    "text": "Ambos jugadores obtienen una mano extra (5 cartas) en este combate."
+    "text": "Ambos jugadores obtienen una mano extra en este combate."
   },
   {
     "id": "exp2_hab_12",
@@ -3318,7 +3316,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "cores": [
       "inteligencia"
     ],
-    "text": "Cambia un campeón de tu equipo por un campeón del mazo que no haya entrado en juego, este ganará +1800 de Buff."
+    "text": "El campeón actual se intercambia con uno de los 5 campeones que no elegiste. No aplica para el campeón en combate."
   },
   {
     "id": "exp2_hab_15",
@@ -3389,7 +3387,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "id": "exp2_hab_20",
     "expansionId": "exp2",
     "cardType": "habilidad",
-    "name": "BESTIA RUNICA",
+    "name": "BESTIA RÚNICA",
     "editionNumber": "40/40",
     "image": "/cards/exp2/habilidades/exp2_hab_20.webp",
     "cores": [
@@ -3472,7 +3470,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
       "velocidad",
       "velocidad"
     ],
-    "text": "Saca una carta del mazo y gana Daño proporcional al resultado, luego ambas cartas se descartan. Hab +1000 / [velocidad] +1500 / [inteligencia] +1800 / [defensa] +2200 / [ataque] +2800 / [multicore] +3400"
+    "text": "Saca 1 carta del mazo y gana Daño: Hab +1000 / [inteligencia] +1500 / [velocidad] +1800 / [defensa] +2200 / [ataque] +2800 / [multicore] +3400 / Core oscuro +4000."
   },
   {
     "id": "exp3_hab_07",
@@ -3536,7 +3534,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "cores": [
       "defensa"
     ],
-    "text": "Esta carta puede usarse para anular un core [inteligencia] o [velocidad] rival, al hacerlo el jugador gana +1500 de Buff."
+    "text": "Permite anular un Core rival en mesa y ganar +1500 de Daño."
   },
   {
     "id": "exp3_hab_12",
@@ -3613,13 +3611,13 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "id": "exp3_hab_18",
     "expansionId": "exp3",
     "cardType": "habilidad",
-    "name": "ARCO RELAMPAGO",
+    "name": "ARCO RELÁMPAGO",
     "editionNumber": "38/40",
     "image": "/cards/exp3/habilidades/exp3_hab_18.webp",
     "cores": [
       "multicore"
     ],
-    "text": "Anula una habilidad de un enemigo en la retaguardia y el lanzador gana +800 Valor Base en [ataque] o [defensa]."
+    "text": "Gana +800 de Valor Base en [ataque] y [defensa], además de anular una habilidad del campeón rival."
   },
   {
     "id": "exp3_hab_19",
@@ -3831,7 +3829,7 @@ const RAW_ABILITIES: AbilityCardDef[] = [
     "id": "exp4_hab_15",
     "expansionId": "exp4",
     "cardType": "habilidad",
-    "name": "TALISMAN DE SANDORA",
+    "name": "TALISMÁN DE SANDORA",
     "editionNumber": "35/40",
     "image": "/cards/exp4/habilidades/exp4_hab_15.webp",
     "cores": [

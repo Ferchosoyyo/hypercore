@@ -1,5 +1,5 @@
 import { assetUrl } from '../assetUrl';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   Flame,
@@ -91,6 +91,69 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
 
   const myEligibleFighters = getEligibleFighterSlots(me);
   const myEligibleIds = new Set(myEligibleFighters.map((s) => s.slotId));
+
+  const configuredTurnSeconds = state.settings?.turnTimerSeconds ?? 60;
+  const isTimerEnabled = configuredTurnSeconds > 0 && state.phase !== 'COMBAT_RESULT' && state.phase !== 'GAME_OVER';
+  const isMyActionWindow =
+    (state.phase === 'SELECT_FIGHTER' && !me.activeSlotId && myEligibleFighters.length > 0) ||
+    (state.phase === 'MULLIGAN' && !me.mulliganDone) ||
+    isMyCombatTurn;
+
+  const [timerState, setTimerState] = useState<{ key: string; seconds: number }>({
+    key: '',
+    seconds: configuredTurnSeconds,
+  });
+  const timeoutFiredRef = useRef<string>('');
+
+  const timerResetKey = `${state.roundNumber}_${state.phase}_${state.turnPlayerIndex}_${state.actionsTakenThisTurn}_${state.consecutivePasses}_${state.elementDeck.length}_${Boolean(me.activeSlotId)}_${me.mulliganDone}_${configuredTurnSeconds}`;
+  const turnSecondsLeft = timerState.key === timerResetKey ? timerState.seconds : configuredTurnSeconds;
+
+  useEffect(() => {
+    timeoutFiredRef.current = '';
+    if (!isTimerEnabled || !isMyActionWindow) return;
+
+    const id = window.setInterval(() => {
+      setTimerState((prev) => {
+        const cur = prev.key === timerResetKey ? prev.seconds : configuredTurnSeconds;
+        return { key: timerResetKey, seconds: cur > 0 ? cur - 1 : 0 };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerResetKey, isTimerEnabled, isMyActionWindow, configuredTurnSeconds]);
+
+  useEffect(() => {
+    if (!isTimerEnabled || !isMyActionWindow || timerState.key !== timerResetKey || timerState.seconds > 0) return;
+    if (timeoutFiredRef.current === timerResetKey) return;
+    timeoutFiredRef.current = timerResetKey;
+
+    if (state.phase === 'SELECT_FIGHTER' && !me.activeSlotId && myEligibleFighters.length > 0) {
+      onAction({ type: 'PICK_FIGHTER', slotId: myEligibleFighters[0].slotId });
+    } else if (state.phase === 'MULLIGAN' && !me.mulliganDone) {
+      setMulliganSelected([]);
+      onAction({ type: 'DO_MULLIGAN', discardUids: [] });
+    } else if (isMyCombatTurn) {
+      if (needsStatChoice && myChamp) {
+        onAction({
+          type: 'CHOOSE_COMBAT_STAT',
+          stat: myChamp.baseAttack >= myChamp.baseDefense ? 'ataque' : 'defensa',
+        });
+      }
+      onAction({ type: 'END_COMBAT_SUBTURN' });
+    }
+  }, [
+    timerState,
+    isTimerEnabled,
+    isMyActionWindow,
+    timerResetKey,
+    state.phase,
+    me.activeSlotId,
+    me.mulliganDone,
+    myEligibleFighters,
+    isMyCombatTurn,
+    needsStatChoice,
+    myChamp,
+    onAction,
+  ]);
 
   const enemyActiveRedCores = opp.tableCores.filter((c) => c.actingAs === 'ataque');
   const topDiscard = state.discardPile.length > 0 ? state.discardPile[state.discardPile.length - 1] : null;
@@ -391,6 +454,20 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               <span className="hero-score-orb opp">{oppBreakdown.finalScore}</span>
             </div>
             <div className="hero-nameplate">
+              <span
+                className={`role-badge ${state.attackerIndex === oppIndex ? 'attacker' : 'defender'}`}
+                title={state.attackerIndex === oppIndex ? 'Atacante en este combate (juega primero)' : 'Defensor en este combate'}
+              >
+                {state.attackerIndex === oppIndex ? (
+                  <>
+                    <Swords size={12} aria-hidden="true" /> Atacante
+                  </>
+                ) : (
+                  <>
+                    <Shield size={12} aria-hidden="true" /> Defensor
+                  </>
+                )}
+              </span>
               <strong>{oppChamp ? oppChamp.name : opp.name}</strong>
               <span className="stance-mini-tag">
                 {dualMode
@@ -614,6 +691,20 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                     ? 'TU TURNO'
                     : 'TURNO RIVAL'}
             </span>
+            {isTimerEnabled ? (
+              <span
+                className="turn-timer-pill"
+                style={{
+                  color: isMyActionWindow && turnSecondsLeft <= 10 ? 'hsl(6 90% 72%)' : 'var(--gold-bright)',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                }}
+              >
+                {isMyActionWindow ? `⏱️ ${turnSecondsLeft}s` : `⏱️ ${configuredTurnSeconds}s`}
+              </span>
+            ) : (
+              <span className="turn-orb-sub">⏳ Libre</span>
+            )}
             <span className="turn-orb-sub">{me.hand.length} en mano</span>
             {state.phase === 'COMBAT_TURN' && (
               <button
@@ -631,17 +722,25 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           </div>
 
           {onSendEmoji && (
-            <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              {['🔥', '🛡️', '⚡', '👏'].map((em) => (
+            <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'center', maxInlineSize: '9.5rem' }}>
+              {[
+                { label: 'Fuego', value: '🔥' },
+                { label: 'Risa a carcajadas', value: '🤣' },
+                { label: 'Llorando', value: '😭' },
+                { label: 'Chill', value: '🤙 Chill' },
+                { label: 'Hurry', value: '⏳ Hurry!' },
+                { label: 'Sorprendido', value: '😲' },
+              ].map((em) => (
                 <button
-                  key={em}
+                  key={em.value}
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  style={{ padding: '0.2rem 0.4rem' }}
-                  onClick={() => onSendEmoji(em)}
-                  aria-label={`Enviar ${em}`}
+                  style={{ padding: '0.2rem 0.42rem', fontSize: '0.76rem' }}
+                  onClick={() => onSendEmoji(em.value)}
+                  aria-label={`Enviar ${em.label}`}
+                  title={em.label}
                 >
-                  {em}
+                  {em.value}
                 </button>
               ))}
             </div>
@@ -681,11 +780,29 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                 <span className="hero-score-orb me">{myBreakdown.finalScore}</span>
               </div>
               <div className="hero-nameplate">
+                <span
+                  className={`role-badge ${state.attackerIndex === myIndex ? 'attacker' : 'defender'}`}
+                  title={state.attackerIndex === myIndex ? 'Eres Atacante en este combate (juegas primero)' : 'Eres Defensor en este combate'}
+                >
+                  {state.attackerIndex === myIndex ? (
+                    <>
+                      <Swords size={12} aria-hidden="true" /> Atacante
+                    </>
+                  ) : (
+                    <>
+                      <Shield size={12} aria-hidden="true" /> Defensor
+                    </>
+                  )}
+                </span>
                 <strong style={{ color: 'var(--gold-bright)' }}>{myChamp ? myChamp.name : me.name}</strong>
                 <span className="stance-mini-tag">
                   {dualMode
                     ? `🔥${myBreakdown.totalAttackScore} + 🍃${myBreakdown.totalDefenseScore}${
-                        myBreakdown.buffPool !== 0 ? ` + ✨${myBreakdown.buffPool}` : ''
+                        myBreakdown.buffPool > 0
+                          ? ` + ✨${myBreakdown.buffPool}`
+                          : myBreakdown.buffPool < 0
+                            ? ` - ✨${Math.abs(myBreakdown.buffPool)}`
+                            : ''
                       }`
                     : myChosenStat === 'ataque'
                       ? '🔥 Juegas ATAQUE'

@@ -170,6 +170,8 @@ export interface MatchSettings {
   cardsPerCombat: number;
   /** false = Normal (pick ONLY Attack OR Defense); true = Attack & Defense active simultaneously and summed together */
   dualAttackDefense: boolean;
+  /** Seconds per turn for each player (default 60; 0 = unlimited / Tiempo libre) */
+  turnTimerSeconds?: number;
 }
 
 export interface TesterSetupConfig {
