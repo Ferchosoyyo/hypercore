@@ -860,21 +860,15 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       if (r.parsed.multBaseAttack > 1) effBaseAtk *= r.parsed.multBaseAttack;
     }
 
-    const chosen = me.combatMods.chosenStat;
-    const atkEnabled = dualMode || chosen === 'ataque';
-    const defEnabled = dualMode || chosen === 'defensa';
-
     const redDisabled = opp.combatMods.disabledEnemyCore === 'ataque';
     const greenDisabled = opp.combatMods.disabledEnemyCore === 'defensa';
 
-    const redActivations =
-      atkEnabled && !redDisabled
-        ? me.tableCores.filter((c) => c.actingAs === 'ataque').length
-        : 0;
-    const greenActivations =
-      defEnabled && !greenDisabled
-        ? me.tableCores.filter((c) => c.actingAs === 'defensa').length
-        : 0;
+    const redActivations = !redDisabled
+      ? me.tableCores.filter((c) => c.actingAs === 'ataque').length
+      : 0;
+    const greenActivations = !greenDisabled
+      ? me.tableCores.filter((c) => c.actingAs === 'defensa').length
+      : 0;
 
     let physicalAttack = 0;
     for (let i = 0; i < redActivations; i++) {
@@ -886,14 +880,12 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       physicalDefense += effBaseDef;
     }
 
-    const magicalAttack =
-      !atkEnabled || antiMagic
-        ? 0
-        : sumField(myRaw, 'addAttack') + me.combatMods.bonusAttack + (mySlot?.permAttackBonus || 0);
-    const magicalDefense =
-      !defEnabled || antiMagic
-        ? 0
-        : sumField(myRaw, 'addDefense') + me.combatMods.bonusDefense + (mySlot?.permDefenseBonus || 0);
+    const magicalAttack = antiMagic
+      ? 0
+      : sumField(myRaw, 'addAttack') + me.combatMods.bonusAttack + (mySlot?.permAttackBonus || 0);
+    const magicalDefense = antiMagic
+      ? 0
+      : sumField(myRaw, 'addDefense') + me.combatMods.bonusDefense + (mySlot?.permDefenseBonus || 0);
 
     const enemyDebuffOnMe = antiMagic ? 0 : sumField(oppRaw, 'enemyDebuff') + opp.combatMods.blindAbsorbEnemy;
     const buffPool = antiMagic
@@ -918,18 +910,24 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
       }
       finalScore = Math.max(0, totalAttackScore + totalDefenseScore + buffPool);
     } else {
-      totalAttackScore = chosen === 'ataque' ? Math.max(0, physicalAttack + magicalAttack + buffPool) : 0;
-      totalDefenseScore =
-        chosen === 'defensa' && !enemyShieldBrokenMe
-          ? Math.max(0, physicalDefense + magicalDefense + buffPool)
-          : 0;
-      if (chosen === 'defensa' && !enemyShieldBrokenMe) {
+      // Normal mode: player can build both Attack & Defense; only the higher value counts!
+      totalAttackScore = Math.max(0, physicalAttack + magicalAttack + buffPool);
+      totalDefenseScore = enemyShieldBrokenMe ? 0 : Math.max(0, physicalDefense + magicalDefense + buffPool);
+      if (!enemyShieldBrokenMe) {
         for (const r of myRaw) {
           if (r.parsed.multTotalDefense > 1) totalDefenseScore *= r.parsed.multTotalDefense;
         }
       }
-      finalScore = chosen === 'ataque' ? totalAttackScore : chosen === 'defensa' ? totalDefenseScore : 0;
+      finalScore = Math.max(totalAttackScore, totalDefenseScore);
     }
+
+    const activeStance: CombatBreakdown['stance'] = dualMode
+      ? 'ambos'
+      : totalAttackScore === 0 && totalDefenseScore === 0
+        ? null
+        : totalAttackScore >= totalDefenseScore
+          ? 'ataque'
+          : 'defensa';
 
     const activatedSkills: ActivatedSkillEntry[] = myRaw.map((r) => ({
       source: r.source,
@@ -941,7 +939,7 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
     }));
 
     return {
-      stance: dualMode ? 'ambos' : chosen,
+      stance: activeStance,
       effectiveBaseAttack: effBaseAtk,
       effectiveBaseDefense: effBaseDef,
       redActivations,
@@ -966,10 +964,9 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
   // Post-pass: Physical reflection, Espejo, Rompe espadas, Chiveo halve, Perfect Evasion
   const applyCrossEffects = (me: PlayerMatchState, opp: PlayerMatchState, myB: CombatBreakdown, oppB: CombatBreakdown, myRaw: typeof raw0, oppRaw: typeof raw0) => {
     if (antiMagic) return;
-    const chosen = dualMode ? 'ambos' : me.combatMods.chosenStat;
     if (myRaw.some((r) => r.parsed.reflectPhysical) || me.combatMods.reflectPhysicalEnemy) {
-      if (oppB.physicalAttack > 0 && chosen) {
-        if (chosen === 'defensa') {
+      if (oppB.physicalAttack > 0) {
+        if (!dualMode && myB.totalDefenseScore >= myB.totalAttackScore) {
           myB.magicalDefense += oppB.physicalAttack;
           myB.totalDefenseScore += oppB.physicalAttack;
         } else {
@@ -978,18 +975,14 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
         }
       }
     }
-    if (myRaw.some((r) => r.parsed.mirrorTotalAttack) && chosen && oppB.totalAttackScore > 0) {
-      if (chosen === 'defensa') {
+    if (myRaw.some((r) => r.parsed.mirrorTotalAttack) && oppB.totalAttackScore > 0) {
+      if (!dualMode && myB.totalDefenseScore >= myB.totalAttackScore) {
         myB.totalDefenseScore = Math.max(myB.totalDefenseScore, oppB.totalAttackScore);
       } else {
         myB.totalAttackScore = Math.max(myB.totalAttackScore, oppB.totalAttackScore);
       }
     }
-    if (
-      oppRaw.some((r) => r.parsed.rompeEspadas) &&
-      (chosen === 'ataque' || chosen === 'ambos') &&
-      (opp.combatMods.chosenStat === 'defensa' || dualMode)
-    ) {
+    if (oppRaw.some((r) => r.parsed.rompeEspadas) && oppB.totalDefenseScore > 0) {
       if (myB.totalAttackScore > 0 && myB.totalAttackScore - oppB.totalDefenseScore <= 2000) {
         myB.totalAttackScore = Math.floor(myB.totalAttackScore / 2);
       }
@@ -1004,9 +997,15 @@ export function evaluateCombatBreakdowns(state: MatchState): [CombatBreakdown, C
         myB.finalScore = Math.floor(myB.finalScore / 2);
       }
     } else {
-      myB.finalScore = chosen === 'ataque' ? myB.totalAttackScore : chosen === 'defensa' ? myB.totalDefenseScore : 0;
+      myB.finalScore = Math.max(myB.totalAttackScore, myB.totalDefenseScore);
+      myB.stance =
+        myB.totalAttackScore === 0 && myB.totalDefenseScore === 0
+          ? null
+          : myB.totalAttackScore >= myB.totalDefenseScore
+            ? 'ataque'
+            : 'defensa';
     }
-    if (me.combatMods.perfectEvasion && chosen) {
+    if (me.combatMods.perfectEvasion) {
       myB.finalScore = Math.max(myB.finalScore, oppB.finalScore + 1000);
     }
   };
@@ -1711,7 +1710,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'PLAY_CORE': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       const idx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'core');
       if (idx < 0) return prevState;
       const card = me.hand[idx];
@@ -1771,7 +1769,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'SACRIFICE_GREEN_ANNUL_RED': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
 
       const enemyRedIdx = opp.tableCores.findIndex(
         (c) => c.uid === action.enemyRedTableUid && c.actingAs === 'ataque'
@@ -1840,7 +1837,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'PLAY_ABILITY': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       const hIdx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'habilidad');
       if (hIdx < 0) return prevState;
       const card = me.hand[hIdx];
@@ -1867,7 +1863,6 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
 
     case 'DISCARD_HAND_ABILITY_FOR_BUFF': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       const hIdx = me.hand.findIndex((c) => c.uid === action.cardUid && c.kind === 'habilidad');
       if (hIdx < 0) return prevState;
       const [discarded] = me.hand.splice(hIdx, 1);
@@ -1880,16 +1875,12 @@ export function applyPlayerAction(prevState: MatchState, playerIndex: 0 | 1, act
     }
 
     case 'SET_BUFF_TARGET': {
-      if (!dualMode && me.combatMods.chosenStat === null) {
-        me.combatMods.chosenStat = action.target;
-      }
-      me.combatMods.buffTarget = me.combatMods.chosenStat || action.target;
+      me.combatMods.buffTarget = action.target;
       return state;
     }
 
     case 'ACTIVATE_READY_COUNTER': {
       if (state.phase !== 'COMBAT_TURN' || state.turnPlayerIndex !== playerIndex) return prevState;
-      if (!dualMode && me.combatMods.chosenStat === null) return prevState;
       if (action.counter === 'hypernova' && me.counters.hypernovaActive && me.counters.hypernovaCount >= 5) {
         me.counters.hypernovaActive = false;
         me.counters.hypernovaCount = 0;
@@ -2037,7 +2028,6 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
   const ai = state.players[1];
   const human = state.players[0];
   if (!ai.isAi) return null;
-  const dualMode = Boolean(state.settings?.dualAttackDefense);
 
   if (state.phase === 'SELECT_FIGHTER' && !ai.activeSlotId) {
     const elig = getEligibleFighterSlots(ai);
@@ -2052,30 +2042,10 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
     const slot = ai.team.find((s) => s.slotId === ai.activeSlotId);
     const champ = slot ? CHAMPIONS_BY_ID[slot.championId] : null;
 
-    // 0. Choose single combat stat unless Dual Attack+Defense mode is active
-    if (!dualMode && ai.combatMods.chosenStat === null) {
-      const reds = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'ataque').length;
-      const greens = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'defensa').length;
-      const purples = ai.hand.filter((c) => c.kind === 'core' && c.coreType === 'multicore').length;
-      const baseAtk = champ?.baseAttack ?? 1500;
-      const baseDef = champ?.baseDefense ?? 1500;
-      const estAtk = (reds + purples) * baseAtk + (reds > 0 || purples > 0 ? 200 : 0);
-      const estDef = (greens + purples) * baseDef + (greens > 0 || purples > 0 ? 200 : 0);
-      const stat: 'ataque' | 'defensa' =
-        estDef > estAtk || (estDef === estAtk && baseDef > baseAtk) ? 'defensa' : 'ataque';
-      return { type: 'CHOOSE_COMBAT_STAT', stat };
-    }
-
-    const chosenStat = ai.combatMods.chosenStat;
-
     // 1. Check if AI has a Green core in hand and Human has an active Red core worth eliminating
     const humanRed = human.tableCores.find((c) => c.actingAs === 'ataque');
     const aiGreenHand = ai.hand.find((c) => c.kind === 'core' && c.coreType === 'defensa');
-    if (
-      humanRed &&
-      aiGreenHand &&
-      (!dualMode && (chosenStat === 'ataque' || human.combatMods.chosenStat === 'ataque' || human.tableCores.length >= 2))
-    ) {
+    if (humanRed && aiGreenHand && human.tableCores.length >= 2) {
       return {
         type: 'SACRIFICE_GREEN_ANNUL_RED',
         myGreenCardUid: aiGreenHand.uid,
@@ -2090,7 +2060,7 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
       }
     }
 
-    // 3. Play useful Cores from hand
+    // 3. Play useful Cores from hand (both Attack and Defense are playable freely)
     const neededComboCores = new Set<CoreType>();
     if (champ) {
       for (const sk of champ.skills) {
@@ -2104,16 +2074,7 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
       }
     }
 
-    const nextCore = ai.hand.find((c) => {
-      if (c.kind !== 'core') return false;
-      if (dualMode) return true;
-      if (c.coreType === 'multicore') return true;
-      if (c.coreType === chosenStat) return true;
-      if (neededComboCores.has(c.coreType)) return true;
-      if (c.coreType === 'defensa' && chosenStat === 'ataque') return false;
-      if (c.coreType === 'ataque' && chosenStat === 'defensa') return false;
-      return true;
-    });
+    const nextCore = ai.hand.find((c) => c.kind === 'core');
 
     if (nextCore && nextCore.kind === 'core') {
       let actingAs: CoreType = nextCore.coreType;
@@ -2121,10 +2082,8 @@ export function computeAiNextAction(state: MatchState): PlayerAction | null {
         const alreadyHasPurple = ai.tableCores.some((tc) => tc.actingAs === 'multicore');
         if (neededComboCores.has('multicore') && !alreadyHasPurple) {
           actingAs = 'multicore';
-        } else if (dualMode) {
-          actingAs = champ && champ.baseDefense > champ.baseAttack ? 'defensa' : 'ataque';
         } else {
-          actingAs = chosenStat || 'ataque';
+          actingAs = champ && champ.baseDefense > champ.baseAttack ? 'defensa' : 'ataque';
         }
       }
       return { type: 'PLAY_CORE', cardUid: nextCore.uid, actingAs };

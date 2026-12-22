@@ -4,7 +4,6 @@ import {
   Eye,
   Flame,
   FlaskConical,
-  Lock,
   RotateCcw,
   ScrollText,
   Search,
@@ -40,6 +39,7 @@ import {
   CORE_LABELS,
   CORE_SHORT_TAGS,
   CoreBadge,
+  renderTextWithCoreIcons,
 } from './CoreIcons';
 import { ModalDialog } from './ModalDialog';
 
@@ -71,7 +71,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
   const [multicoreModalUid, setMulticoreModalUid] = useState<string | null>(null);
   const [abilityChoiceModal, setAbilityChoiceModal] = useState<{ uid: string; name: string } | null>(null);
   const [greenHandSacrificeUid, setGreenHandSacrificeUid] = useState<string | null>(null);
-  const [statPromptPulse, setStatPromptPulse] = useState(false);
   const [discardModalOpen, setDiscardModalOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
 
@@ -85,9 +84,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
   const oppChamp = oppActiveSlot ? CHAMPIONS_BY_ID[oppActiveSlot.championId] : null;
 
   const isMyCombatTurn = state.phase === 'COMBAT_TURN' && state.turnPlayerIndex === myIndex;
-  const myChosenStat = me.combatMods.chosenStat;
-  const oppChosenStat = opp.combatMods.chosenStat;
-  const needsStatChoice = !dualMode && myChosenStat === null;
 
   const myEligibleFighters = getEligibleFighterSlots(me);
   const myEligibleIds = new Set(myEligibleFighters.map((s) => s.slotId));
@@ -132,12 +128,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
       setMulliganSelected([]);
       onAction({ type: 'DO_MULLIGAN', discardUids: [] });
     } else if (isMyCombatTurn) {
-      if (needsStatChoice && myChamp) {
-        onAction({
-          type: 'CHOOSE_COMBAT_STAT',
-          stat: myChamp.baseAttack >= myChamp.baseDefense ? 'ataque' : 'defensa',
-        });
-      }
       onAction({ type: 'END_COMBAT_SUBTURN' });
     }
   }, [
@@ -150,8 +140,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
     me.mulliganDone,
     myEligibleFighters,
     isMyCombatTurn,
-    needsStatChoice,
-    myChamp,
     onAction,
   ]);
 
@@ -164,11 +152,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
       : topDiscardDef?.image || ''
     : '';
 
-  const remindChooseStatFirst = () => {
-    setStatPromptPulse(true);
-    window.setTimeout(() => setStatPromptPulse(false), 1200);
-  };
-
   const toggleMulliganCard = (uid: string) => {
     setMulliganSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
   };
@@ -180,10 +163,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
 
   const handlePlayHandCard = (card: ElementCard) => {
     if (!isMyCombatTurn) return;
-    if (needsStatChoice) {
-      remindChooseStatFirst();
-      return;
-    }
     if (card.kind === 'core') {
       if (card.coreType === 'multicore') {
         setMulticoreModalUid(card.uid);
@@ -206,10 +185,6 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
 
   const handleEliminateRedFromHand = (handCardUid: string) => {
     if (!isMyCombatTurn || enemyActiveRedCores.length === 0) return;
-    if (needsStatChoice) {
-      remindChooseStatFirst();
-      return;
-    }
     if (enemyActiveRedCores.length === 1) {
       onAction({
         type: 'SACRIFICE_GREEN_ANNUL_RED',
@@ -221,7 +196,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
     }
   };
 
-  /** Renders circular side medallions for allied champions (flanking the central active Hero Medallion) */
+  /** Renders square side frames for allied champions (flanking the central active Hero) */
   const renderFlankMedallions = (player: PlayerMatchState, isMe: boolean) => {
     const nonActive = player.team.filter((s) => s.slotId !== player.activeSlotId);
     const leftSide = nonActive.slice(0, Math.ceil(nonActive.length / 2));
@@ -232,17 +207,14 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
       if (!ch) return null;
       const canPick = isMe && state.phase === 'SELECT_FIGHTER' && !me.activeSlotId && myEligibleIds.has(slot.slotId);
       const medallionLabel = canPick
-        ? `Combatir con ${ch.name} (${ch.baseAttack}🔥 / ${ch.baseDefense}🍃)`
+        ? `Ver habilidades de ${ch.name} (${ch.baseAttack}🔥 / ${ch.baseDefense}🍃)`
         : `${ch.name} (${slot.row === 'front' ? 'Frontal' : 'Retaguardia'})${!slot.alive ? ' · Caído' : ''}`;
       return (
         <button
           key={slot.slotId}
           type="button"
           className={`ally-medallion ${slot.row} ${!slot.alive ? 'dead' : ''} ${canPick ? 'pickable' : ''}`}
-          onClick={() => {
-            if (canPick) onAction({ type: 'PICK_FIGHTER', slotId: slot.slotId });
-            else onInspect({ kind: 'campeon', card: ch });
-          }}
+          onClick={() => onInspect({ kind: 'campeon', card: ch })}
           title={medallionLabel}
           aria-label={medallionLabel}
         >
@@ -265,20 +237,14 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
   /** Renders Base stat badges with explicit numeric activation counters ("2", "3", etc.) directly on the Base */
   const renderBaseStatPills = (champ: ChampionCardDef | null, bd: CombatBreakdown) => {
     if (!champ) return null;
-    const atkLocked = !dualMode && bd.stance === 'defensa';
-    const defLocked = !dualMode && bd.stance === 'ataque';
 
     return (
       <div className="hero-bases-cluster">
         <div
-          className={`base-stat-chip atk ${bd.redActivations > 0 ? 'activated' : ''} ${atkLocked ? 'locked' : ''}`}
-          title={
-            atkLocked
-              ? 'Ataque inactivo en este combate'
-              : `Daño Base ${bd.effectiveBaseAttack} · Activado ${bd.redActivations} vez/veces (+${bd.physicalAttack})`
-          }
+          className={`base-stat-chip atk ${bd.redActivations > 0 ? 'activated' : ''}`}
+          title={`Daño Base ${bd.effectiveBaseAttack} · Activado ${bd.redActivations} vez/veces (+${bd.physicalAttack})`}
         >
-          {atkLocked ? <Lock size={11} aria-hidden="true" /> : <Flame size={12} aria-hidden="true" />}
+          <Flame size={12} aria-hidden="true" />
           <span>{bd.effectiveBaseAttack}</span>
           {bd.redActivations > 0 && (
             <span className="activation-count-orb crimson" aria-label={`Base de ataque activada ${bd.redActivations} veces`}>
@@ -288,14 +254,10 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
         </div>
 
         <div
-          className={`base-stat-chip def ${bd.greenActivations > 0 ? 'activated' : ''} ${defLocked ? 'locked' : ''}`}
-          title={
-            defLocked
-              ? 'Defensa inactiva en este combate'
-              : `Defensa Base ${bd.effectiveBaseDefense} · Activada ${bd.greenActivations} vez/veces (+${bd.physicalDefense})`
-          }
+          className={`base-stat-chip def ${bd.greenActivations > 0 ? 'activated' : ''}`}
+          title={`Defensa Base ${bd.effectiveBaseDefense} · Activada ${bd.greenActivations} vez/veces (+${bd.physicalDefense})`}
         >
-          {defLocked ? <Lock size={11} aria-hidden="true" /> : <Shield size={12} aria-hidden="true" />}
+          <Shield size={12} aria-hidden="true" />
           <span>{bd.effectiveBaseDefense}</span>
           {bd.greenActivations > 0 && (
             <span className="activation-count-orb emerald" aria-label={`Base de defensa activada ${bd.greenActivations} veces`}>
@@ -352,7 +314,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="hyp"
           type="button"
           className={`btn btn-sm ${c.hypernovaCount >= 5 ? 'btn-crimson' : ''}`}
-          disabled={!isMyCombatTurn || needsStatChoice || c.hypernovaCount < 5}
+          disabled={!isMyCombatTurn || c.hypernovaCount < 5}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'hypernova' })}
         >
           ☄️ Hypernova {c.hypernovaCount}/5
@@ -365,7 +327,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="arb"
           type="button"
           className={`btn btn-sm ${c.arborificacionCount >= 5 ? 'btn-emerald' : ''}`}
-          disabled={!isMyCombatTurn || needsStatChoice || c.arborificacionCount < 5}
+          disabled={!isMyCombatTurn || c.arborificacionCount < 5}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'arborificacion' })}
         >
           🌳 Arborificación {c.arborificacionCount}/5
@@ -378,7 +340,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="vel"
           type="button"
           className={`btn btn-sm ${c.velocidadDiosCount >= 5 ? 'btn-gold' : ''}`}
-          disabled={!isMyCombatTurn || needsStatChoice || c.velocidadDiosCount < 5}
+          disabled={!isMyCombatTurn || c.velocidadDiosCount < 5}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'velocidadDios' })}
         >
           ⚡ Vel. Dios {c.velocidadDiosCount}/5
@@ -391,7 +353,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           key="chi"
           type="button"
           className={`btn btn-sm ${c.chiveoCount >= 4 ? 'btn-gold' : ''}`}
-          disabled={!isMyCombatTurn || needsStatChoice || c.chiveoCount < 4}
+          disabled={!isMyCombatTurn || c.chiveoCount < 4}
           onClick={() => onAction({ type: 'ACTIVATE_READY_COUNTER', counter: 'chiveo' })}
         >
           🐔 Chiveo {c.chiveoCount}/4
@@ -472,11 +434,13 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               <span className="stance-mini-tag">
                 {dualMode
                   ? `🔥${oppBreakdown.totalAttackScore} + 🍃${oppBreakdown.totalDefenseScore}`
-                  : oppChosenStat === 'ataque'
-                    ? '🔥 Ataque'
-                    : oppChosenStat === 'defensa'
-                      ? '🍃 Defensa'
-                      : '⏳ Eligiendo'}
+                  : `🔥${oppBreakdown.totalAttackScore} / 🍃${oppBreakdown.totalDefenseScore}${
+                      oppBreakdown.stance === 'ataque'
+                        ? ' (Vale 🔥)'
+                        : oppBreakdown.stance === 'defensa'
+                          ? ' (Vale 🍃)'
+                          : ''
+                    }`}
               </span>
             </div>
             {renderBaseStatPills(oppChamp, oppBreakdown)}
@@ -607,9 +571,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
           <div className="arena-played-row my-table" aria-label="Tus cartas en mesa">
             {me.tableCores.length === 0 && me.tableAbilities.length === 0 && (
               <span className="empty-table-hint">
-                {needsStatChoice
-                  ? 'Elige abajo Ataque o Defensa para empezar a bajar tus Cores'
-                  : 'Tu Mesa: cada Core que bajes activa simultáneamente tu Base y todas tus Habilidades compatibles'}
+                Tu Mesa: baja Cores y Habilidades libremente; vale el puntaje más alto entre Ataque y Defensa
               </span>
             )}
             {me.tableCores.map((tc) => (
@@ -804,11 +766,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                             ? ` - ✨${Math.abs(myBreakdown.buffPool)}`
                             : ''
                       }`
-                    : myChosenStat === 'ataque'
-                      ? '🔥 Juegas ATAQUE'
-                      : myChosenStat === 'defensa'
-                        ? '🍃 Juegas DEFENSA'
-                        : '⏳ Elige Ataque/Defensa'}
+                    : `🔥${myBreakdown.totalAttackScore} / 🍃${myBreakdown.totalDefenseScore} (Vale ${myBreakdown.stance === 'defensa' ? '🍃' : '🔥'})`}
                 </span>
               </div>
               {renderBaseStatPills(myChamp, myBreakdown)}
@@ -823,25 +781,93 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
 
         {/* Phase-specific Bottom Dock */}
         {state.phase === 'SELECT_FIGHTER' && (
-          <div className="stone-plate hand-dock" style={{ textAlign: 'center', padding: '0.8rem' }}>
+          <div className="stone-plate hand-dock" style={{ textAlign: 'center', padding: '0.75rem' }}>
             {!me.activeSlotId ? (
               <>
-                <strong style={{ color: 'var(--gold-bright)', fontSize: '0.96rem' }}>
+                <strong style={{ color: 'var(--gold-bright)', fontSize: '0.94rem', display: 'block' }}>
                   <Swords size={16} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} aria-hidden="true" />
-                  Toca uno de tus campeones iluminados (o elige aquí) para el Combate #{state.roundNumber}:
+                  Elige tu Campeón para el Combate #{state.roundNumber} (revisa sus habilidades antes de enviarlo):
                 </strong>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem', marginTop: '0.45rem' }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+                    gap: '0.55rem',
+                    marginTop: '0.55rem',
+                    textAlign: 'left',
+                    maxHeight: '42dvh',
+                    overflowY: 'auto',
+                  }}
+                >
                   {myEligibleFighters.map((slot) => {
                     const ch = CHAMPIONS_BY_ID[slot.championId];
+                    if (!ch) return null;
                     return (
-                      <button
+                      <div
                         key={slot.slotId}
-                        type="button"
-                        className="btn btn-gold btn-sm"
-                        onClick={() => onAction({ type: 'PICK_FIGHTER', slotId: slot.slotId })}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.35rem',
+                          padding: '0.5rem 0.6rem',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'hsl(222 20% 11% / 0.92)',
+                          border: '1px solid var(--gold-border)',
+                        }}
                       >
-                        {ch?.name} ({ch?.baseAttack}🔥 / {ch?.baseDefense}🍃)
-                      </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <img
+                            src={assetUrl(ch.image)}
+                            alt={ch.name}
+                            style={{
+                              width: 40,
+                              height: 40,
+                              objectFit: 'cover',
+                              borderRadius: 6,
+                              border: '1px solid var(--gold-primary)',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--gold-bright)', lineHeight: 1.15 }}>
+                              {ch.name}
+                            </div>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--text-sand)' }}>
+                              🔥 {ch.baseAttack} &nbsp;|&nbsp; 🍃 {ch.baseDefense}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.24rem', fontSize: '0.74rem', color: 'var(--text-ivory)', lineHeight: 1.25 }}>
+                          {ch.skills.map((sk) => (
+                            <div key={sk.tier} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.3rem' }}>
+                              <span style={{ display: 'inline-flex', gap: 2, flexShrink: 0, marginTop: 1 }}>
+                                {sk.cores.map((c, idx) => (
+                                  <CoreBadge key={idx} type={c} />
+                                ))}
+                              </span>
+                              <span>{renderTextWithCoreIcons(sk.text)}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.4rem', marginTop: 'auto', paddingTop: '0.2rem' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ flex: '0 0 auto' }}
+                            onClick={() => onInspect({ kind: 'campeon', card: ch })}
+                          >
+                            Ver Carta
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-gold btn-sm"
+                            style={{ flex: 1 }}
+                            onClick={() => onAction({ type: 'PICK_FIGHTER', slotId: slot.slotId })}
+                          >
+                            ⚔️ Luchar
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -926,55 +952,14 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
 
         {state.phase === 'COMBAT_TURN' && (
           <div className="stone-plate hand-dock">
-            {/* Single-Stat Choice Banner (only when !dualMode and not yet chosen) */}
-            {needsStatChoice && (
-              <div
-                style={{
-                  padding: '0.55rem 0.75rem',
-                  borderRadius: 'var(--radius-sm)',
-                  background: statPromptPulse ? 'hsl(38 55% 22%)' : 'hsl(34 30% 13%)',
-                  border: `1.5px solid ${statPromptPulse ? 'var(--gold-bright)' : 'var(--gold-primary)'}`,
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                }}
-              >
-                <strong style={{ color: 'var(--gold-bright)', fontSize: '0.88rem' }}>
-                  Elige tu única estadística para este combate:
-                </strong>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                  <button
-                    id="btn-choose-ataque"
-                    type="button"
-                    className="btn btn-crimson btn-sm"
-                    onClick={() => onAction({ type: 'CHOOSE_COMBAT_STAT', stat: 'ataque' })}
-                  >
-                    <Flame size={14} aria-hidden="true" /> Jugar con ATAQUE ({myBreakdown.effectiveBaseAttack})
-                  </button>
-                  <button
-                    id="btn-choose-defensa"
-                    type="button"
-                    className="btn btn-emerald btn-sm"
-                    onClick={() => onAction({ type: 'CHOOSE_COMBAT_STAT', stat: 'defensa' })}
-                  >
-                    <Shield size={14} aria-hidden="true" /> Jugar con DEFENSA ({myBreakdown.effectiveBaseDefense})
-                  </button>
-                </div>
-              </div>
-            )}
-
             <div className="hand-controls-bar">
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
                 <span style={{ fontSize: '0.83rem', fontWeight: 700, color: isMyCombatTurn ? 'var(--gold-bright)' : 'var(--text-sand)' }}>
                   {!isMyCombatTurn
                     ? `Turno de ${opp.name}...`
-                    : needsStatChoice
-                      ? 'Primero elige Ataque o Defensa arriba'
-                      : dualMode
-                        ? '🔥+🍃 Modo Ataque y Defensa: ambas estadísticas suman'
-                        : `Tu Mano (${myChosenStat === 'ataque' ? '🔥 ATAQUE' : '🍃 DEFENSA'})`}
+                    : dualMode
+                      ? '🔥+🍃 Modo Ataque y Defensa: ambas estadísticas suman'
+                      : `🔥 ${myBreakdown.totalAttackScore} vs 🍃 ${myBreakdown.totalDefenseScore} (Vale el mayor)`}
                 </span>
                 {renderCountersButtons()}
                 {greenHandSacrificeUid && (
@@ -1076,13 +1061,7 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
                           className="btn btn-sm btn-ghost"
                           style={{ padding: '0.25rem 0.32rem' }}
                           disabled={!isMyCombatTurn}
-                          onClick={() => {
-                            if (needsStatChoice) {
-                              remindChooseStatFirst();
-                              return;
-                            }
-                            onAction({ type: 'DISCARD_HAND_ABILITY_FOR_BUFF', cardUid: card.uid });
-                          }}
+                          onClick={() => onAction({ type: 'DISCARD_HAND_ABILITY_FOR_BUFF', cardUid: card.uid })}
                           title="Desechar Habilidad"
                           aria-label={`Desechar ${label}`}
                         >
@@ -1172,15 +1151,9 @@ export const BattleArenaScreen: React.FC<BattleArenaScreenProps> = ({
               if (cType === 'multicore') {
                 subtitle = 'Queda como Morado (Multicore) para habilidades que pidan cubo Morado';
               } else if (cType === 'ataque') {
-                subtitle =
-                  dualMode || myChosenStat === 'ataque'
-                    ? `Suma +1 activación a tu Base de Ataque (+${myBreakdown.effectiveBaseAttack}) y cuenta como Rojo`
-                    : 'Baja como Rojo solo para combinaciones (juegas con Defensa)';
+                subtitle = `Suma +1 activación a tu Base de Ataque (+${myBreakdown.effectiveBaseAttack}) y cuenta como Rojo`;
               } else if (cType === 'defensa') {
-                subtitle =
-                  dualMode || myChosenStat === 'defensa'
-                    ? `Suma +1 activación a tu Base de Defensa (+${myBreakdown.effectiveBaseDefense}) y cuenta como Verde`
-                    : 'Baja como Verde solo para combinaciones (juegas con Ataque)';
+                subtitle = `Suma +1 activación a tu Base de Defensa (+${myBreakdown.effectiveBaseDefense}) y cuenta como Verde`;
               }
 
               return (
